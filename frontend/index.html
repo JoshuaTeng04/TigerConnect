@@ -56,19 +56,100 @@
       <form id="routeForm" novalidate>
         <div class="route-input-grid">
           <!-- Starting Location (Static, Locked to University of Santo Tomas) -->
+          <!-- Starting Location (Dropdown with Starred UST + Custom Entry) -->
           <div class="route-input-col">
-            <label for="startLocation" class="form-label-custom">
+            <label for="startLocationDropdownBtn" class="form-label-custom">
               <i class="bi bi-geo-alt-fill text-danger"></i>
               Starting Location
             </label>
-            <input
-              type="text"
-              class="form-control input-custom input-static"
-              id="startLocation"
-              value="University of Santo Tomas"
-              readonly
-              aria-readonly="true"
-            />
+
+            <!-- Dropdown Mode (Default) -->
+            <div class="dropdown start-location-dropdown" id="startDropdownWrapper">
+              <button
+                class="form-control input-custom start-dropdown-toggle"
+                type="button"
+                id="startLocationDropdownBtn"
+                data-bs-toggle="dropdown"
+                aria-expanded="false"
+              >
+                <span class="d-flex align-items-center gap-2 text-truncate">
+                  <i class="bi bi-star-fill text-warning start-star-icon"></i>
+                  <span class="fw-semibold text-truncate" id="selectedStartLabel">University of Santo Tomas</span>
+                </span>
+                <i class="bi bi-chevron-down small ms-2"></i>
+              </button>
+
+              <ul class="dropdown-menu start-dropdown-menu w-100" aria-labelledby="startLocationDropdownBtn">
+                <li>
+                  <button
+                    type="button"
+                    class="dropdown-item start-dropdown-item active"
+                    id="selectUstOption"
+                  >
+                    <i class="bi bi-star-fill text-warning"></i>
+                    <span>University of Santo Tomas</span>
+                  </button>
+                </li>
+                <li><hr class="dropdown-divider my-1" /></li>
+                <li>
+                  <button
+                    type="button"
+                    class="dropdown-item start-dropdown-item custom-entry-option"
+                    id="selectCustomStartOption"
+                  >
+                    <i class="bi bi-pencil-square"></i>
+                    <span>Enter custom location...</span>
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            <!-- Custom Free-Text Input Mode (Keeps dropdown toggle active on the right) -->
+            <div class="dropdown custom-start-input-wrap d-none" id="customStartWrapper">
+              <input
+                type="text"
+                class="form-control input-custom pe-5"
+                id="startLocationInput"
+                placeholder="Type starting location..."
+                autocomplete="off"
+              />
+              <button
+                type="button"
+                class="btn-back-to-dropdown"
+                id="customDropdownBtn"
+                data-bs-toggle="dropdown"
+                data-bs-reference="parent"
+                aria-expanded="false"
+                title="Choose starting location"
+                aria-label="Choose starting location"
+              >
+                <i class="bi bi-chevron-down small"></i>
+              </button>
+
+              <ul class="dropdown-menu start-dropdown-menu w-100" aria-labelledby="customDropdownBtn">
+                <li>
+                  <button
+                    type="button"
+                    class="dropdown-item start-dropdown-item"
+                    id="customMenuUstOption"
+                  >
+                    <i class="bi bi-star-fill text-warning"></i>
+                    <span>University of Santo Tomas</span>
+                  </button>
+                </li>
+                <li><hr class="dropdown-divider my-1" /></li>
+                <li>
+                  <button
+                    type="button"
+                    class="dropdown-item start-dropdown-item active"
+                    id="customMenuCustomOption"
+                  >
+                    <i class="bi bi-pencil-square"></i>
+                    <span>Enter custom location...</span>
+                  </button>
+                </li>
+              </ul>
+            </div>
           </div>
 
           <!-- Destination -->
