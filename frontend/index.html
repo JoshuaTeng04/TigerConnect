@@ -1,18 +1,232 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TigerConnect</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link href="css/style.css" rel="stylesheet">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tiger Connect — UST Off-Campus Activity Route Analyzer</title>
+
+  <!-- Google Fonts: Poppins & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Bootstrap 5 CSS (CDN) -->
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+  />
+
+  <!-- Bootstrap Icons (CDN) -->
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+    rel="stylesheet"
+  />
+
+  <!-- SweetAlert2 CSS (CDN) -->
+  <link
+    href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css"
+    rel="stylesheet"
+  />
+
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
-  <div class="container py-5">
-    <h1>TigerConnect</h1>
-    <p>FastAPI and Bootstrap are working.</p>
-  </div>
+  <!-- Main Responsive Container -->
+  <main class="container-fluid px-0">
+    <div class="tiger-card">
+      <!-- Top Brand Header -->
+      <header class="brand-header d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div class="d-flex align-items-center gap-3">
+          <div class="brand-logo-box" aria-hidden="true">
+            <i class="bi bi-compass-fill"></i>
+          </div>
+          <h1 class="brand-title">Tiger Connect</h1>
+        </div>
+        <span class="ust-badge">
+          <i class="bi bi-shield-check"></i>
+          Automated Off-Campus Route Analyzer &amp; Webex Notifier
+        </span>
+      </header>
+
+      <!-- Route Input Form Row (40% / 40% / 20% Inline Layout) -->
+      <form id="routeForm" novalidate>
+        <div class="route-input-grid">
+          <!-- Starting Location (Static, Locked to University of Santo Tomas) -->
+          <div class="route-input-col">
+            <label for="startLocation" class="form-label-custom">
+              <i class="bi bi-geo-alt-fill text-danger"></i>
+              Starting Location
+            </label>
+            <input
+              type="text"
+              class="form-control input-custom input-static"
+              id="startLocation"
+              value="University of Santo Tomas"
+              readonly
+              aria-readonly="true"
+            />
+          </div>
+
+          <!-- Destination -->
+          <div class="route-input-col">
+            <label for="destinationLocation" class="form-label-custom">
+              <i class="bi bi-flag-fill text-success"></i>
+              Destination
+            </label>
+            <input
+              type="text"
+              class="form-control input-custom"
+              id="destinationLocation"
+              placeholder="e.g., Intramuros"
+              autocomplete="off"
+            />
+          </div>
+
+          <!-- Start Route Button -->
+          <div class="route-input-col">
+            <button type="submit" class="btn-start-route" id="startRouteBtn">
+              <i class="bi bi-sign-turn-right-fill"></i>
+              Start Route
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <!-- Initial Placeholder State (Hidden once a route is generated) -->
+      <div id="emptyStateBox" class="empty-state-box">
+        <div class="empty-state-icon">
+          <i class="bi bi-map"></i>
+        </div>
+        <h5 class="fw-bold text-dark mb-1">Route Table Summary</h5>
+        <p class="mb-0">
+          Enter a destination to generate the route summary from University of Santo Tomas.
+        </p>
+      </div>
+
+      <!-- Route Table Summary Section (Initially Hidden) -->
+      <section id="routeSummarySection" class="route-summary-section d-none" aria-live="polite">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <h2 class="section-heading mb-0">
+              <i class="bi bi-table text-warning"></i>
+              Route Table Summary
+            </h2>
+            <!-- Status Pill Badge shown once route is confirmed -->
+            <span id="routeUnderwayPill" class="route-underway-pill d-none">
+              <i class="bi bi-broadcast"></i>
+              Route Underway
+            </span>
+          </div>
+
+          <!-- Pill Switch for Metric (km) / English (mi) -->
+          <div class="unit-pill-switch" role="group" aria-label="Unit selection">
+            <button
+              type="button"
+              class="unit-pill-btn active"
+              id="unitMetricBtn"
+              data-unit="km"
+            >
+              Metric (km)
+            </button>
+            <button
+              type="button"
+              class="unit-pill-btn"
+              id="unitEnglishBtn"
+              data-unit="mi"
+            >
+              Miles (mi)
+            </button>
+          </div>
+        </div>
+
+        <!-- Color-Coded Trip Overview Strip -->
+        <div class="trip-overview-strip">
+          <div class="row g-3">
+            <div class="col-12 col-sm-6 col-lg-3">
+              <div class="overview-metric-label">Origin</div>
+              <div class="overview-metric-value" id="overviewOrigin">—</div>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-3">
+              <div class="overview-metric-label">Destination</div>
+              <div class="overview-metric-value" id="overviewDestination">—</div>
+            </div>
+            <div class="col-6 col-lg-3">
+              <div class="overview-metric-label">Total Distance</div>
+              <div class="overview-metric-value text-warning" id="overviewDistance">—</div>
+            </div>
+            <div class="col-6 col-lg-3">
+              <div class="overview-metric-label">Total Est. Time</div>
+              <div class="overview-metric-value text-info" id="overviewTime">—</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Selection Mode Banner (Shown when "No, Delayed" is chosen) -->
+        <div id="selectionPromptBanner" class="selection-prompt-banner d-none">
+          <i class="bi bi-geo-fill"></i>
+          <span>
+            <strong>Traffic Delay Mode:</strong> Click on the route row below showing where you currently are to adjust the ETA.
+          </span>
+        </div>
+
+        <!-- Responsive Color-Coded Bootstrap Table -->
+        <div class="route-table-container" id="routeTableContainer">
+          <div class="table-responsive">
+            <table class="table table-tiger align-middle">
+              <thead>
+                <tr>
+                  <th scope="col" style="width: 80px;">Step</th>
+                  <th scope="col">Maneuver / Direction</th>
+                  <th scope="col" style="width: 150px;">Distance</th>
+                  <th scope="col" style="width: 165px;">Est. Time</th>
+                </tr>
+              </thead>
+              <tbody id="routeTableBody">
+                <!-- Populated dynamically via JavaScript -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Bottom Action Bar -->
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mt-4">
+          <p class="mb-0 small text-muted fw-medium" id="actionHelperText">
+            <i class="bi bi-info-circle-fill text-dark me-1"></i>
+            Review the itinerary above before dispatching the summary to the UST Webex Monitoring Room.
+          </p>
+          <div class="d-flex flex-wrap gap-2 action-buttons-wrap">
+            <button type="button" class="btn-confirm-route" id="confirmRouteBtn">
+              <i class="bi bi-check-circle-fill"></i>
+              Confirm
+            </button>
+            <button type="button" class="btn-cancel-route d-none" id="cancelRouteBtn">
+              <i class="bi bi-x-circle-fill"></i>
+              Cancel Route
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="footer-note">
+      Tiger Connect &bull; University of Santo Tomas Off-Campus Activity Monitoring Prototype
+    </footer>
+  </main>
+
+  <!-- Bootstrap 5 JS Bundle (CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+  <!-- SweetAlert2 JS (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+  <!-- Canvas Confetti JS (CDN) for Arrival Celebration -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+
+  <!-- Custom JS -->
   <script src="js/app.js"></script>
 </body>
 </html>
