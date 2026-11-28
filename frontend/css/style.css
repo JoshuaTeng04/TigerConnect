@@ -134,18 +134,94 @@ h1, h2, h3, h4, .brand-font {
   outline: none;
 }
 
-/* Static Locked Origin Input */
-.input-static {
-  background-color: #f1f3f5;
-  color: #374151;
-  font-weight: 700;
-  cursor: not-allowed;
+/* Starting Location Dropdown & Custom Input */
+.start-dropdown-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  cursor: pointer;
+  background-color: #fafafa;
 }
 
-.input-static:focus {
+.start-dropdown-toggle:disabled {
   background-color: #f1f3f5;
-  box-shadow: none;
-  border-color: #2b2b2b;
+  color: #374151;
+  cursor: not-allowed;
+  opacity: 0.85;
+}
+
+.start-star-icon {
+  filter: drop-shadow(0 0 1px rgba(17, 17, 17, 0.55));
+  flex-shrink: 0;
+}
+
+.start-dropdown-menu {
+  border: 2px solid var(--ust-black);
+  border-radius: 14px;
+  padding: 0.35rem;
+  box-shadow: 0 10px 24px rgba(17, 17, 17, 0.16), 4px 4px 0px var(--ust-black);
+  margin-top: 0.35rem !important;
+}
+
+.start-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ust-black);
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.start-dropdown-item:hover,
+.start-dropdown-item:focus {
+  background-color: var(--ust-gold-soft);
+  color: var(--ust-black);
+}
+
+.start-dropdown-item.active {
+  background-color: var(--ust-black);
+  color: var(--ust-gold);
+}
+
+.custom-entry-option {
+  color: var(--ust-muted);
+  font-weight: 600;
+}
+
+.custom-start-input-wrap {
+  position: relative;
+}
+
+.btn-back-to-dropdown {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  width: 30px;
+  height: 30px;
+  border: 1.5px solid var(--ust-black);
+  border-radius: 8px;
+  background-color: var(--ust-gold-soft);
+  color: var(--ust-black);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.btn-back-to-dropdown:hover {
+  background-color: var(--ust-gold);
+}
+
+.btn-back-to-dropdown:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 /* Start Route Button */

@@ -5,14 +5,15 @@
 // Conversion constant: 1 kilometer = 0.621371 miles
 const KM_TO_MILES = 0.621371;
 
-// Static Origin (Never changes)
-const STATIC_ORIGIN = "University of Santo Tomas";
+// Preset Origin
+const PRESET_ORIGIN = "University of Santo Tomas";
 
 // Demo Timer Duration: Set to 5 seconds so you can test the arrival pop-up immediately
 const DEMO_INITIAL_SECONDS = 5;
 
 // Application State
 let currentUnit = "km"; // 'km' (Metric) or 'mi' (English)
+let isCustomStartMode = false;
 let activeRouteData = null;
 let countdownAnimationId = null;
 let countdownEndTimestamp = null;
@@ -34,7 +35,15 @@ const UST_TO_INTRAMUROS_ROUTE = {
 
 // DOM Elements
 const routeForm = document.getElementById("routeForm");
-const startInput = document.getElementById("startLocation");
+const startDropdownWrapper = document.getElementById("startDropdownWrapper");
+const startLocationDropdownBtn = document.getElementById("startLocationDropdownBtn");
+const selectUstOption = document.getElementById("selectUstOption");
+const selectCustomStartOption = document.getElementById("selectCustomStartOption");
+const customStartWrapper = document.getElementById("customStartWrapper");
+const startLocationInput = document.getElementById("startLocationInput");
+const customDropdownBtn = document.getElementById("customDropdownBtn");
+const customMenuUstOption = document.getElementById("customMenuUstOption");
+const customMenuCustomOption = document.getElementById("customMenuCustomOption");
 const destInput = document.getElementById("destinationLocation");
 const startRouteBtn = document.getElementById("startRouteBtn");
 const unitMetricBtn = document.getElementById("unitMetricBtn");
@@ -53,8 +62,53 @@ const actionHelperText = document.getElementById("actionHelperText");
 const confirmRouteBtn = document.getElementById("confirmRouteBtn");
 const cancelRouteBtn = document.getElementById("cancelRouteBtn");
 
-// Enforce static origin value on load
-startInput.value = STATIC_ORIGIN;
+/**
+ * Return the active Starting Location (either preset UST or custom typed input).
+ */
+function getStartingLocation() {
+  if (isCustomStartMode) {
+    return startLocationInput.value.trim();
+  }
+  return PRESET_ORIGIN;
+}
+
+/**
+ * Switch Starting Location back to the starred UST preset dropdown.
+ */
+function usePresetStartDropdown() {
+  isCustomStartMode = false;
+  customStartWrapper.classList.add("d-none");
+  startDropdownWrapper.classList.remove("d-none");
+  selectUstOption.classList.add("active");
+}
+
+/**
+ * Switch Starting Location into free-text custom input mode.
+ */
+function useCustomStartInput() {
+  isCustomStartMode = true;
+  selectUstOption.classList.remove("active");
+  startDropdownWrapper.classList.add("d-none");
+  customStartWrapper.classList.remove("d-none");
+  startLocationInput.focus();
+}
+
+// Starting Location Dropdown & Custom Input Event Listeners
+selectUstOption.addEventListener("click", () => {
+  usePresetStartDropdown();
+});
+
+selectCustomStartOption.addEventListener("click", () => {
+  useCustomStartInput();
+});
+
+customMenuUstOption.addEventListener("click", () => {
+  usePresetStartDropdown();
+});
+
+customMenuCustomOption.addEventListener("click", () => {
+  startLocationInput.focus();
+});
 
 /**
  * Format distance according to the active unit ('km' or 'mi').
@@ -400,9 +454,6 @@ function buildTripDetailsGridHtml(origin, destination, formattedDist, formattedT
 /**
  * Render the Route Table Summary and Overview Strip using the active unit.
  */
-/**
- * Render the Route Table Summary and Overview Strip using the active unit.
- */
 function renderRouteSummary() {
   if (!activeRouteData) return;
 
@@ -506,18 +557,43 @@ unitMetricBtn.addEventListener("click", () => setUnit("km"));
 unitEnglishBtn.addEventListener("click", () => setUnit("mi"));
 
 /**
- * Validate destination input and generate the route summary.
+ * Validate starting location and destination inputs, then generate the route summary.
  */
 function handleStartRoute() {
+  const origin = getStartingLocation();
   const destination = destInput.value.trim();
 
-  // Error 1: Empty Destination
+  // Error 1: Empty Starting Location (when in custom input mode)
+  if (!origin) {
+    Swal.fire({
+      icon: "error",
+      title: "Missing Starting Location",
+      text: "Please enter a Starting Location before starting the route.",
+      confirmButtonText: "Got it",
+      confirmButtonColor: "#111111"
+    });
+    return;
+  }
+
+  // Error 2: Empty Destination
   if (!destination) {
     Swal.fire({
       icon: "error",
       title: "Missing Destination",
       text: "Please enter a Destination before starting the route.",
       confirmButtonText: "Got it",
+      confirmButtonColor: "#111111"
+    });
+    return;
+  }
+
+  // Error 3: Identical Starting Location and Destination
+  if (origin.toLowerCase() === destination.toLowerCase()) {
+    Swal.fire({
+      icon: "error",
+      title: "Invalid Route",
+      text: "Starting Location and Destination cannot be the same.",
+      confirmButtonText: "Fix Route",
       confirmButtonColor: "#111111"
     });
     return;
@@ -540,12 +616,15 @@ function handleStartRoute() {
     return;
   }
 
-  // Load synthetic UST -> Intramuros route
+  // Load synthetic route with the selected or custom Starting Location
   stopEtaCountdown();
   isSelectingLocation = false;
   isTripCompleted = false;
   currentStepIndex = 0;
-  activeRouteData = UST_TO_INTRAMUROS_ROUTE;
+  activeRouteData = {
+    ...UST_TO_INTRAMUROS_ROUTE,
+    origin: origin
+  };
   renderRouteSummary();
 
   // Smoothly scroll to the summary table on smaller screens
@@ -570,7 +649,12 @@ function resetApplication() {
   isTripCompleted = false;
   currentStepIndex = 0;
 
-  startInput.value = STATIC_ORIGIN;
+  startLocationInput.value = "";
+  startLocationInput.disabled = false;
+  startLocationDropdownBtn.disabled = false;
+  customDropdownBtn.disabled = false;
+  usePresetStartDropdown();
+
   destInput.value = "";
   destInput.disabled = false;
   startRouteBtn.disabled = false;
@@ -646,6 +730,9 @@ confirmRouteBtn.addEventListener("click", () => {
         routeUnderwayPill.className = "route-underway-pill";
         routeUnderwayPill.innerHTML = `<i class="bi bi-broadcast"></i> Route Underway`;
         cancelRouteBtn.classList.remove("d-none");
+        startLocationDropdownBtn.disabled = true;
+        startLocationInput.disabled = true;
+        customDropdownBtn.disabled = true;
         destInput.disabled = true;
         startRouteBtn.disabled = true;
         actionHelperText.innerHTML = `
