@@ -9,7 +9,7 @@ const KM_TO_MILES = 0.621371;
 const PRESET_ORIGIN = "University of Santo Tomas";
 
 // Demo Timer Duration: Set to 5 seconds so you can test the arrival pop-up immediately
-const DEMO_INITIAL_SECONDS = 5;
+// const DEMO_INITIAL_SECONDS = 5;
 
 // Application State
 let currentUnit = "km"; // 'km' (Metric) or 'mi' (English)
@@ -26,24 +26,140 @@ const UST_TO_INTRAMUROS_ROUTE = {
   origin: "University of Santo Tomas",
   destination: "Intramuros",
   steps: [
-    { maneuver: "Exit UST Main Gate and head southwest on España Blvd", distanceKm: 1.2, durationMin: 6 },
-    { maneuver: "Continue onto Quezon Blvd passing Quiapo", distanceKm: 1.5, durationMin: 8 },
-    { maneuver: "Cross Quezon Bridge and merge onto Padre Burgos Ave", distanceKm: 1.1, durationMin: 6 },
-    { maneuver: "Turn right onto Gen. Luna St into Intramuros", distanceKm: 0.8, durationMin: 5 }
-  ]
+    {
+      maneuver: "Exit UST Main Gate and head southwest on España Blvd",
+      distanceKm: 1.2,
+      durationMin: 6,
+    },
+    {
+      maneuver: "Continue onto Quezon Blvd passing Quiapo",
+      distanceKm: 1.5,
+      durationMin: 8,
+    },
+    {
+      maneuver: "Cross Quezon Bridge and merge onto Padre Burgos Ave",
+      distanceKm: 1.1,
+      durationMin: 6,
+    },
+    {
+      maneuver: "Turn right onto Gen. Luna St into Intramuros",
+      distanceKm: 0.8,
+      durationMin: 5,
+    },
+  ],
 };
 
 // DOM Elements
 const routeForm = document.getElementById("routeForm");
 const startDropdownWrapper = document.getElementById("startDropdownWrapper");
-const startLocationDropdownBtn = document.getElementById("startLocationDropdownBtn");
+const startLocationDropdownBtn = document.getElementById(
+  "startLocationDropdownBtn",
+);
 const selectUstOption = document.getElementById("selectUstOption");
-const selectCustomStartOption = document.getElementById("selectCustomStartOption");
+const selectCustomStartOption = document.getElementById(
+  "selectCustomStartOption",
+);
 const customStartWrapper = document.getElementById("customStartWrapper");
 const startLocationInput = document.getElementById("startLocationInput");
+// Preset UST España coordinates used when the default UST dropdown is active
+const PRESET_ORIGIN_COORDS = "14.6099,120.9896";
+
+/**
+ * Attach a debounced Bootstrap autosuggest dropdown to any text input.
+ * Stores verified "lat,lng" coordinates in inputElement.dataset.coords upon selection.
+ */
+function attachLocationAutocomplete(inputElement) {
+  // Ensure the parent container is positioned relatively so the dropdown aligns cleanly
+  const parentContainer = inputElement.parentElement;
+  parentContainer.style.position = "relative";
+
+  // Create a Bootstrap list-group dropdown element for displaying suggestions
+  const dropdown = document.createElement("div");
+  dropdown.className = "list-group position-absolute w-100 shadow-sm d-none";
+  dropdown.style.top = "100%";
+  dropdown.style.left = "0";
+  dropdown.style.zIndex = "1050";
+  dropdown.style.maxHeight = "240px";
+  dropdown.style.overflowY = "auto";
+  parentContainer.appendChild(dropdown);
+
+  // Store the debounce timer ID to avoid firing a request on every single keystroke
+  let debounceTimer = null;
+
+  // Listen for user typing inside the input field
+  inputElement.addEventListener("input", () => {
+    // Clear any previously selected coordinates since the user edited the text
+    delete inputElement.dataset.coords;
+    const query = inputElement.value.trim();
+
+    // Cancel any pending debounce timer
+    clearTimeout(debounceTimer);
+
+    // Hide the dropdown if fewer than 2 characters are entered
+    if (query.length < 2) {
+      dropdown.classList.add("d-none");
+      dropdown.innerHTML = "";
+      return;
+    }
+
+    // Wait 300ms after the user stops typing before querying /api/suggest
+    debounceTimer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/suggest?q=${encodeURIComponent(query)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const items = data.suggestions || [];
+
+        // Hide the dropdown if no matching locations were returned
+        if (items.length === 0) {
+          dropdown.classList.add("d-none");
+          dropdown.innerHTML = "";
+          return;
+        }
+
+        // Render each suggestion as a clickable Bootstrap list-group button
+        dropdown.innerHTML = "";
+        items.forEach((item) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className =
+            "list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2 px-3 small";
+          btn.innerHTML = `
+            <span class="text-truncate">${escapeHtml(item.display_name)}</span>
+            <span class="badge text-bg-light border text-muted">${escapeHtml(item.source)}</span>
+          `;
+
+          // Populate the input and save coordinates when a suggestion is clicked
+          btn.addEventListener("click", () => {
+            inputElement.value = item.display_name;
+            inputElement.dataset.coords = item.coords;
+            dropdown.classList.add("d-none");
+          });
+
+          dropdown.appendChild(btn);
+        });
+
+        // Reveal the populated dropdown menu
+        dropdown.classList.remove("d-none");
+      } catch (err) {
+        // Hide dropdown silently on transient network errors
+        dropdown.classList.add("d-none");
+      }
+    }, 300);
+  });
+
+  // Hide the dropdown whenever the user clicks outside the input or menu
+  document.addEventListener("click", (event) => {
+    if (!parentContainer.contains(event.target)) {
+      dropdown.classList.add("d-none");
+    }
+  });
+}
 const customDropdownBtn = document.getElementById("customDropdownBtn");
 const customMenuUstOption = document.getElementById("customMenuUstOption");
-const customMenuCustomOption = document.getElementById("customMenuCustomOption");
+const customMenuCustomOption = document.getElementById(
+  "customMenuCustomOption",
+);
 const destInput = document.getElementById("destinationLocation");
 const startRouteBtn = document.getElementById("startRouteBtn");
 const unitMetricBtn = document.getElementById("unitMetricBtn");
@@ -162,7 +278,7 @@ function fireArrivalConfetti() {
     particleCount: 90,
     spread: 75,
     origin: { y: 0.6 },
-    colors: colors
+    colors: colors,
   });
 
   setTimeout(() => {
@@ -171,14 +287,14 @@ function fireArrivalConfetti() {
       angle: 60,
       spread: 60,
       origin: { x: 0, y: 0.65 },
-      colors: colors
+      colors: colors,
     });
     confetti({
       particleCount: 55,
       angle: 120,
       spread: 60,
       origin: { x: 1, y: 0.65 },
-      colors: colors
+      colors: colors,
     });
   }, 250);
 }
@@ -235,7 +351,7 @@ function handleEtaExpired() {
     confirmButtonColor: "#15803d",
     cancelButtonColor: "#dc2626",
     allowOutsideClick: false,
-    allowEscapeKey: false
+    allowEscapeKey: false,
   }).then((result) => {
     if (result.isConfirmed) {
       // User confirmed safe arrival
@@ -272,7 +388,7 @@ function handleEtaExpired() {
         `,
         showConfirmButton: false,
         timer: 3000,
-        timerProgressBar: true
+        timerProgressBar: true,
       });
     } else if (result.dismiss === Swal.DismissReason.cancel) {
       // User reported traffic delay -> Prompt to select current location on the route table
@@ -282,7 +398,7 @@ function handleEtaExpired() {
         html: `Select where you are on the route table below to recalibrate your remaining ETA and notify Webex.`,
         confirmButtonText: "Select Current Location",
         confirmButtonColor: "#111111",
-        allowOutsideClick: false
+        allowOutsideClick: false,
       }).then(() => {
         enableLocationSelectionMode();
       });
@@ -326,7 +442,10 @@ function handleStepSelected(stepIndex) {
   // Calculate remaining distance & duration from the selected step to the destination
   const remainingSteps = activeRouteData.steps.slice(stepIndex);
   const remainingKm = remainingSteps.reduce((sum, s) => sum + s.distanceKm, 0);
-  const remainingMins = remainingSteps.reduce((sum, s) => sum + s.durationMin, 0);
+  const remainingMins = remainingSteps.reduce(
+    (sum, s) => sum + s.durationMin,
+    0,
+  );
   const selectedStep = activeRouteData.steps[stepIndex];
 
   // Update status pill back to active tracking
@@ -349,7 +468,7 @@ function handleStepSelected(stepIndex) {
     `Step ${stepIndex + 1}: ${selectedStep.maneuver}`,
     activeRouteData.destination,
     formattedRemainingDist,
-    formattedRemainingTime
+    formattedRemainingTime,
   );
 
   Swal.fire({
@@ -365,7 +484,7 @@ function handleStepSelected(stepIndex) {
     `,
     showConfirmButton: false,
     timer: 3400,
-    timerProgressBar: true
+    timerProgressBar: true,
   });
 }
 
@@ -428,7 +547,12 @@ function escapeHtml(str) {
  * Build the 2x2 Trip Details Grid HTML (50% share each box)
  * used in SweetAlert2 Modals.
  */
-function buildTripDetailsGridHtml(origin, destination, formattedDist, formattedTime) {
+function buildTripDetailsGridHtml(
+  origin,
+  destination,
+  formattedDist,
+  formattedTime,
+) {
   return `
     <div class="trip-details-grid">
       <div class="trip-detail-box">
@@ -459,16 +583,25 @@ function renderRouteSummary() {
 
   // Calculate remaining totals from currentStepIndex onward
   const remainingSteps = activeRouteData.steps.slice(currentStepIndex);
-  const remainingKm = remainingSteps.reduce((sum, step) => sum + step.distanceKm, 0);
+  const remainingKm = remainingSteps.reduce(
+    (sum, step) => sum + step.distanceKm,
+    0,
+  );
 
   // Update overview strip
   overviewOrigin.textContent = activeRouteData.origin;
   overviewDestination.textContent = activeRouteData.destination;
   overviewDistance.textContent = formatDistance(remainingKm, currentUnit);
 
-  // Show initial 5-second demo countdown format if countdown hasn't started yet
-  if (countdownAnimationId === null && !isTripCompleted && !isSelectingLocation) {
-    overviewTime.textContent = formatCountdownMs(DEMO_INITIAL_SECONDS * 1000);
+  // Display the real MapQuest ETA (HH:MM:SS) before the live countdown starts
+  if (
+    countdownAnimationId === null &&
+    !isTripCompleted &&
+    !isSelectingLocation
+  ) {
+    const initialSeconds =
+      activeRouteData.totalDurationSec || activeRouteData.totalDurationMin * 60;
+    overviewTime.textContent = formatCountdownMs(initialSeconds * 1000);
   }
 
   // Build table rows with individual step durations (summing to 25 mins) & color-coded pills
@@ -485,7 +618,8 @@ function renderRouteSummary() {
     if (isPassed) {
       timeCellHtml = `<span class="badge text-bg-secondary">Passed</span>`;
     } else {
-      const rangeLabel = step.durationMin <= 1 ? "1 min" : `1 - ${step.durationMin} mins`;
+      const rangeLabel =
+        step.durationMin <= 1 ? "1 min" : `1 - ${step.durationMin} mins`;
       timeCellHtml = `
         <span class="metric-pill ${timeMeta.className}" title="${timeMeta.label}">
           ${rangeLabel}
@@ -497,9 +631,10 @@ function renderRouteSummary() {
       ? `<span class="tap-select-hint"><i class="bi bi-hand-index-thumb"></i> Tap if here</span>`
       : "";
 
-    const currentBadgeHtml = isCurrent && !isSelectingLocation
-      ? `<span class="badge text-bg-dark ms-2">Current</span>`
-      : "";
+    const currentBadgeHtml =
+      isCurrent && !isSelectingLocation
+        ? `<span class="badge text-bg-dark ms-2">Current</span>`
+        : "";
 
     const tr = document.createElement("tr");
     if (isPassed) tr.classList.add("row-step-passed");
@@ -559,7 +694,11 @@ unitEnglishBtn.addEventListener("click", () => setUnit("mi"));
 /**
  * Validate starting location and destination inputs, then generate the route summary.
  */
-function handleStartRoute() {
+/**
+ * Validate starting location and destination inputs, then fetch a live route from FastAPI.
+ */
+async function handleStartRoute() {
+  // Retrieve the active starting location (UST preset or custom input) and destination
   const origin = getStartingLocation();
   const destination = destInput.value.trim();
 
@@ -570,7 +709,7 @@ function handleStartRoute() {
       title: "Missing Starting Location",
       text: "Please enter a Starting Location before starting the route.",
       confirmButtonText: "Got it",
-      confirmButtonColor: "#111111"
+      confirmButtonColor: "#111111",
     });
     return;
   }
@@ -582,7 +721,7 @@ function handleStartRoute() {
       title: "Missing Destination",
       text: "Please enter a Destination before starting the route.",
       confirmButtonText: "Got it",
-      confirmButtonColor: "#111111"
+      confirmButtonColor: "#111111",
     });
     return;
   }
@@ -594,42 +733,89 @@ function handleStartRoute() {
       title: "Invalid Route",
       text: "Starting Location and Destination cannot be the same.",
       confirmButtonText: "Fix Route",
-      confirmButtonColor: "#111111"
+      confirmButtonColor: "#111111",
     });
     return;
   }
 
-  // =========================================================================
-  // TODO: MAKE THIS DYNAMIC
-  // Currently only accepting "Intramuros" for the static front-end prototype.
-  // When integrating the MapQuest Directions API backend, remove this check
-  // and change this to accept anything that is entered by the user.
-  // =========================================================================
-  if (destination.toLowerCase() !== "intramuros") {
+  // Display a non-dismissible loading modal while querying the MapQuest backend
+  Swal.fire({
+    title: "Analyzing Route...",
+    html: "Fetching live turn-by-turn directions from MapQuest...",
+    allowOutsideClick: false,
+    allowEscapeKey: false,
+    showConfirmButton: false,
+    didOpen: () => {
+      Swal.showLoading();
+    },
+  });
+
+  try {
+    // Resolve coordinates: use UST preset coords if in preset mode, or dataset.coords if selected
+    const originCoords = isCustomStartMode
+      ? startLocationInput.dataset.coords || null
+      : PRESET_ORIGIN_COORDS;
+    const destinationCoords = destInput.dataset.coords || null;
+
+    // Send a POST request to the FastAPI /api/route endpoint with locations and optional coords
+    const response = await fetch("/api/route", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        origin,
+        destination,
+        origin_coords: originCoords,
+        destination_coords: destinationCoords,
+      }),
+    });
+
+    // Parse the JSON response body from FastAPI
+    const routeData = await response.json();
+
+    // Handle HTTP error responses (e.g., unroutable address, invalid API key, timeout)
+    if (!response.ok) {
+      Swal.fire({
+        icon: "error",
+        title: "Route Calculation Failed",
+        text:
+          routeData.detail || "Unable to compute a route for these locations.",
+        confirmButtonText: "Try Again",
+        confirmButtonColor: "#111111",
+      });
+      return;
+    }
+
+    // Close the loading modal once valid route data is received
+    Swal.close();
+
+    // Reset any previous countdown or selection state before loading the new route
+    stopEtaCountdown();
+    isSelectingLocation = false;
+    isTripCompleted = false;
+    currentStepIndex = 0;
+
+    // Store the live MapQuest route payload in application state
+    activeRouteData = routeData;
+
+    // Render the route overview strip and color-coded turn-by-turn table
+    renderRouteSummary();
+
+    // Smoothly scroll to the summary table on smaller screens
+    if (window.innerWidth < 768) {
+      routeSummarySection.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }
+  } catch (error) {
+    // Handle network failures when the FastAPI server is unreachable
     Swal.fire({
       icon: "error",
-      title: "Invalid Destination",
-      text: 'Currently, this prototype only accepts "Intramuros" as the destination.',
-      confirmButtonText: "Try Again",
-      confirmButtonColor: "#111111"
+      title: "Connection Error",
+      text: "Could not connect to the TigerConnect server. Please check if the backend is running.",
+      confirmButtonText: "OK",
+      confirmButtonColor: "#111111",
     });
-    return;
-  }
-
-  // Load synthetic route with the selected or custom Starting Location
-  stopEtaCountdown();
-  isSelectingLocation = false;
-  isTripCompleted = false;
-  currentStepIndex = 0;
-  activeRouteData = {
-    ...UST_TO_INTRAMUROS_ROUTE,
-    origin: origin
-  };
-  renderRouteSummary();
-
-  // Smoothly scroll to the summary table on smaller screens
-  if (window.innerWidth < 768) {
-    routeSummarySection.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 }
 
@@ -687,14 +873,20 @@ function resetApplication() {
 confirmRouteBtn.addEventListener("click", () => {
   if (!activeRouteData) return;
 
-  const totalKm = activeRouteData.steps.reduce((sum, s) => sum + s.distanceKm, 0);
+  const totalKm =
+    activeRouteData.totalDistanceKm ??
+    activeRouteData.steps.reduce((sum, s) => sum + s.distanceKm, 0);
+  const totalMins =
+    activeRouteData.totalDurationMin ??
+    activeRouteData.steps.reduce((sum, s) => sum + s.durationMin, 0);
+  const totalSec = activeRouteData.totalDurationSec || totalMins * 60;
   const formattedDist = formatDistance(totalKm, currentUnit);
-  const formattedDemoTime = `${DEMO_INITIAL_SECONDS} secs (Demo)`;
+  const formattedEta = formatTotalTime(totalMins);
   const tripGridHtml = buildTripDetailsGridHtml(
     activeRouteData.origin,
     activeRouteData.destination,
     formattedDist,
-    formattedDemoTime
+    formattedEta,
   );
 
   // Step 1: Yes/No Confirmation Modal
@@ -709,7 +901,7 @@ confirmRouteBtn.addEventListener("click", () => {
     confirmButtonText: "Yes",
     cancelButtonText: "No",
     confirmButtonColor: "#15803d",
-    cancelButtonColor: "#dc2626"
+    cancelButtonColor: "#dc2626",
   }).then((result) => {
     if (result.isConfirmed) {
       // Step 2a: Loading "Confirming Route..." modal (~2 seconds)
@@ -723,7 +915,7 @@ confirmRouteBtn.addEventListener("click", () => {
         timerProgressBar: true,
         didOpen: () => {
           Swal.showLoading();
-        }
+        },
       }).then(() => {
         // Update UI to Active / Route Underway state & start 5-second countdown
         confirmRouteBtn.classList.add("d-none");
@@ -739,7 +931,8 @@ confirmRouteBtn.addEventListener("click", () => {
           <i class="bi bi-broadcast text-danger me-1"></i>
           Route is currently underway. Automated Webex tracking is active.
         `;
-        startEtaCountdown(DEMO_INITIAL_SECONDS * 1000);
+        // Start live countdown using the real traffic-adjusted MapQuest ETA
+        startEtaCountdown(totalSec * 1000);
 
         // Step 2b: Auto-closing "Webex Update Sent!" panel (~2.2 seconds so you see the arrival modal right at 5s)
         Swal.fire({
@@ -755,7 +948,7 @@ confirmRouteBtn.addEventListener("click", () => {
           `,
           showConfirmButton: false,
           timer: 2200,
-          timerProgressBar: true
+          timerProgressBar: true,
         });
       });
     } else if (result.dismiss === Swal.DismissReason.cancel) {
@@ -767,7 +960,7 @@ confirmRouteBtn.addEventListener("click", () => {
         confirmButtonText: "OK",
         confirmButtonColor: "#111111",
         timer: 2600,
-        timerProgressBar: true
+        timerProgressBar: true,
       });
     }
   });
@@ -793,7 +986,7 @@ cancelRouteBtn.addEventListener("click", () => {
     confirmButtonText: "Yes, Cancel Route",
     cancelButtonText: "No, Keep Route",
     confirmButtonColor: "#dc2626",
-    cancelButtonColor: "#111111"
+    cancelButtonColor: "#111111",
   }).then((result) => {
     if (result.isConfirmed) {
       resetApplication();
@@ -804,8 +997,11 @@ cancelRouteBtn.addEventListener("click", () => {
         text: "The active route has been cleared and the form has been reset.",
         showConfirmButton: false,
         timer: 2200,
-        timerProgressBar: true
+        timerProgressBar: true,
       });
     }
   });
 });
+// Initialize autocomplete on both the custom Starting Location and Destination inputs
+attachLocationAutocomplete(startLocationInput);
+attachLocationAutocomplete(destInput);
