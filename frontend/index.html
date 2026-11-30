@@ -52,10 +52,9 @@
         </span>
       </header>
 
-      <!-- Route Input Form Row (40% / 40% / 20% Inline Layout) -->
+      <!-- Route Input Form Row -->
       <form id="routeForm" novalidate>
         <div class="route-input-grid">
-          <!-- Starting Location (Static, Locked to University of Santo Tomas) -->
           <!-- Starting Location (Dropdown with Starred UST + Custom Entry) -->
           <div class="route-input-col">
             <label for="startLocationDropdownBtn" class="form-label-custom">
@@ -167,6 +166,54 @@
             />
           </div>
 
+          <!-- Vehicle Type Dropdown (Car / Walk) -->
+          <div class="route-input-col">
+            <label for="vehicleTypeDropdownBtn" class="form-label-custom">
+              <i class="bi bi-signpost-split-fill text-dark"></i>
+              Vehicle Type
+            </label>
+
+            <div class="dropdown vehicle-type-dropdown" id="vehicleDropdownWrapper">
+              <button
+                class="form-control input-custom start-dropdown-toggle"
+                type="button"
+                id="vehicleTypeDropdownBtn"
+                data-bs-toggle="dropdown"
+                aria-expanded="false"
+              >
+                <span class="d-flex align-items-center gap-2 text-truncate">
+                  <i class="bi bi-car-front-fill" id="selectedVehicleIcon"></i>
+                  <span class="fw-semibold text-truncate" id="selectedVehicleLabel">Car</span>
+                </span>
+                <i class="bi bi-chevron-down small ms-2"></i>
+              </button>
+
+              <ul class="dropdown-menu start-dropdown-menu w-100" aria-labelledby="vehicleTypeDropdownBtn">
+                <li>
+                  <button
+                    type="button"
+                    class="dropdown-item start-dropdown-item active"
+                    id="selectCarOption"
+                  >
+                    <i class="bi bi-car-front-fill"></i>
+                    <span>Car</span>
+                  </button>
+                </li>
+                <li><hr class="dropdown-divider my-1" /></li>
+                <li>
+                  <button
+                    type="button"
+                    class="dropdown-item start-dropdown-item"
+                    id="selectWalkOption"
+                  >
+                    <i class="bi bi-person-walking"></i>
+                    <span>Walk</span>
+                  </button>
+                </li>
+              </ul>
+            </div>
+          </div>
+
           <!-- Start Route Button -->
           <div class="route-input-col">
             <button type="submit" class="btn-start-route" id="startRouteBtn">
@@ -226,20 +273,29 @@
 
         <!-- Color-Coded Trip Overview Strip -->
         <div class="trip-overview-strip">
-          <div class="row g-3">
-            <div class="col-12 col-sm-6 col-lg-3">
+          <!-- Row 1: 50% / 50% -->
+          <div class="row g-3 overview-row-divider">
+            <div class="col-12 col-sm-6">
               <div class="overview-metric-label">Origin</div>
               <div class="overview-metric-value" id="overviewOrigin">—</div>
             </div>
-            <div class="col-12 col-sm-6 col-lg-3">
+            <div class="col-12 col-sm-6">
               <div class="overview-metric-label">Destination</div>
               <div class="overview-metric-value" id="overviewDestination">—</div>
             </div>
-            <div class="col-6 col-lg-3">
+          </div>
+
+          <!-- Row 2: 33.33% / 33.33% / 33.33% -->
+          <div class="row g-3">
+            <div class="col-12 col-sm-4">
+              <div class="overview-metric-label">Vehicle Type</div>
+              <div class="overview-metric-value" id="overviewVehicleType">—</div>
+            </div>
+            <div class="col-6 col-sm-4">
               <div class="overview-metric-label">Total Distance</div>
               <div class="overview-metric-value text-warning" id="overviewDistance">—</div>
             </div>
-            <div class="col-6 col-lg-3">
+            <div class="col-6 col-sm-4">
               <div class="overview-metric-label">Total Est. Time</div>
               <div class="overview-metric-value text-info" id="overviewTime">—</div>
             </div>
@@ -250,7 +306,7 @@
         <div id="selectionPromptBanner" class="selection-prompt-banner d-none">
           <i class="bi bi-geo-fill"></i>
           <span>
-            <strong>Traffic Delay Mode:</strong> Click on the route row below showing where you currently are to adjust the ETA.
+            <strong>Delay Mode:</strong> Click on the route row below showing where you currently are to adjust the ETA.
           </span>
         </div>
 

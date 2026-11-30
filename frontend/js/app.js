@@ -14,6 +14,7 @@ const DEMO_INITIAL_SECONDS = 5;
 // Application State
 let currentUnit = "km"; // 'km' (Metric) or 'mi' (English)
 let isCustomStartMode = false;
+let selectedVehicleType = "car"; // 'car' or 'walk'
 let activeRouteData = null;
 let countdownAnimationId = null;
 let countdownEndTimestamp = null;
@@ -45,6 +46,11 @@ const customDropdownBtn = document.getElementById("customDropdownBtn");
 const customMenuUstOption = document.getElementById("customMenuUstOption");
 const customMenuCustomOption = document.getElementById("customMenuCustomOption");
 const destInput = document.getElementById("destinationLocation");
+const vehicleTypeDropdownBtn = document.getElementById("vehicleTypeDropdownBtn");
+const selectedVehicleIcon = document.getElementById("selectedVehicleIcon");
+const selectedVehicleLabel = document.getElementById("selectedVehicleLabel");
+const selectCarOption = document.getElementById("selectCarOption");
+const selectWalkOption = document.getElementById("selectWalkOption");
 const startRouteBtn = document.getElementById("startRouteBtn");
 const unitMetricBtn = document.getElementById("unitMetricBtn");
 const unitEnglishBtn = document.getElementById("unitEnglishBtn");
@@ -53,6 +59,7 @@ const routeSummarySection = document.getElementById("routeSummarySection");
 const routeUnderwayPill = document.getElementById("routeUnderwayPill");
 const overviewOrigin = document.getElementById("overviewOrigin");
 const overviewDestination = document.getElementById("overviewDestination");
+const overviewVehicleType = document.getElementById("overviewVehicleType");
 const overviewDistance = document.getElementById("overviewDistance");
 const overviewTime = document.getElementById("overviewTime");
 const selectionPromptBanner = document.getElementById("selectionPromptBanner");
@@ -61,6 +68,7 @@ const routeTableBody = document.getElementById("routeTableBody");
 const actionHelperText = document.getElementById("actionHelperText");
 const confirmRouteBtn = document.getElementById("confirmRouteBtn");
 const cancelRouteBtn = document.getElementById("cancelRouteBtn");
+
 
 /**
  * Return the active Starting Location (either preset UST or custom typed input).
@@ -93,6 +101,25 @@ function useCustomStartInput() {
   startLocationInput.focus();
 }
 
+/**
+ * Switch Vehicle Type ('car' or 'walk') and update the dropdown button icon & label.
+ */
+function setVehicleType(type) {
+  selectedVehicleType = type;
+
+  if (type === "walk") {
+    selectedVehicleIcon.className = "bi bi-person-walking";
+    selectedVehicleLabel.textContent = "Walk";
+    selectWalkOption.classList.add("active");
+    selectCarOption.classList.remove("active");
+  } else {
+    selectedVehicleIcon.className = "bi bi-car-front-fill";
+    selectedVehicleLabel.textContent = "Car";
+    selectCarOption.classList.add("active");
+    selectWalkOption.classList.remove("active");
+  }
+}
+
 // Starting Location Dropdown & Custom Input Event Listeners
 selectUstOption.addEventListener("click", () => {
   usePresetStartDropdown();
@@ -108,6 +135,15 @@ customMenuUstOption.addEventListener("click", () => {
 
 customMenuCustomOption.addEventListener("click", () => {
   startLocationInput.focus();
+});
+
+// Vehicle Type Dropdown Event Listeners
+selectCarOption.addEventListener("click", () => {
+  setVehicleType("car");
+});
+
+selectWalkOption.addEventListener("click", () => {
+  setVehicleType("walk");
 });
 
 /**
@@ -231,7 +267,7 @@ function handleEtaExpired() {
     html: `Have you arrived at <strong>${escapeHtml(activeRouteData.destination)}</strong>?`,
     showCancelButton: true,
     confirmButtonText: "Yes, We Have Arrived!",
-    cancelButtonText: "No, Delayed Due to Traffic",
+    cancelButtonText: "No, Delay Has Occured",
     confirmButtonColor: "#15803d",
     cancelButtonColor: "#dc2626",
     allowOutsideClick: false,
@@ -278,7 +314,7 @@ function handleEtaExpired() {
       // User reported traffic delay -> Prompt to select current location on the route table
       Swal.fire({
         icon: "warning",
-        title: "Delayed Due to Traffic",
+        title: "Delayed",
         html: `Select where you are on the route table below to recalibrate your remaining ETA and notify Webex.`,
         confirmButtonText: "Select Current Location",
         confirmButtonColor: "#111111",
@@ -304,7 +340,7 @@ function enableLocationSelectionMode() {
 
   actionHelperText.innerHTML = `
     <i class="bi bi-hand-index-thumb-fill text-danger me-1"></i>
-    Click the step in the table above where the bus is currently located.
+    Click the step in the table above where the group is currently located.
   `;
 
   renderRouteSummary();
@@ -346,11 +382,12 @@ function handleStepSelected(stepIndex) {
   const formattedRemainingDist = formatDistance(remainingKm, currentUnit);
   const formattedRemainingTime = formatTotalTime(remainingMins);
   const gridHtml = buildTripDetailsGridHtml(
-    `Step ${stepIndex + 1}: ${selectedStep.maneuver}`,
-    activeRouteData.destination,
-    formattedRemainingDist,
-    formattedRemainingTime
-  );
+  `Step ${stepIndex + 1}: ${selectedStep.maneuver}`,
+  activeRouteData.destination,
+  activeRouteData.vehicleType,
+  formattedRemainingDist,
+  formattedRemainingTime
+);
 
   Swal.fire({
     icon: "info",
@@ -359,7 +396,7 @@ function handleStepSelected(stepIndex) {
       <p class="mb-1 text-muted small">Traffic delay reported. Remaining travel time has been recalculated.</p>
       <div class="webex-status-banner">
         <i class="bi bi-exclamation-triangle-fill"></i>
-        <span>Traffic Delay Alert Sent to UST Webex Room</span>
+        <span>Delay Alert Sent to UST Webex Room</span>
       </div>
       ${gridHtml}
     `,
@@ -425,10 +462,21 @@ function escapeHtml(str) {
 }
 
 /**
- * Build the 2x2 Trip Details Grid HTML (50% share each box)
- * used in SweetAlert2 Modals.
+ * Return formatted icon + label HTML for the active vehicle type ('car' or 'walk').
  */
-function buildTripDetailsGridHtml(origin, destination, formattedDist, formattedTime) {
+function getVehicleDisplayHtml(vehicleType) {
+  if (vehicleType === "walk") {
+    return `<i class="bi bi-person-walking me-1"></i> Walk`;
+  }
+  return `<i class="bi bi-car-front-fill me-1"></i> Car`;
+}
+
+/**
+ * Build the Trip Details Grid HTML used in SweetAlert2 Modals:
+ * - Row 1: From / Current (50%) & Destination (50%)
+ * - Row 2: Vehicle Type (33.33%), Distance (33.33%), Est. Time (33.33%)
+ */
+function buildTripDetailsGridHtml(origin, destination, vehicleType, formattedDist, formattedTime) {
   return `
     <div class="trip-details-grid">
       <div class="trip-detail-box">
@@ -439,11 +487,15 @@ function buildTripDetailsGridHtml(origin, destination, formattedDist, formattedT
         <span class="trip-detail-label">Destination</span>
         <span class="trip-detail-value">${escapeHtml(destination)}</span>
       </div>
-      <div class="trip-detail-box box-highlight-gold">
+      <div class="trip-detail-box box-third">
+        <span class="trip-detail-label">Vehicle Type</span>
+        <span class="trip-detail-value">${getVehicleDisplayHtml(vehicleType)}</span>
+      </div>
+      <div class="trip-detail-box box-third box-highlight-gold">
         <span class="trip-detail-label">Distance</span>
         <span class="trip-detail-value">${formattedDist}</span>
       </div>
-      <div class="trip-detail-box box-highlight-gold">
+      <div class="trip-detail-box box-third box-highlight-gold">
         <span class="trip-detail-label">Est. Time</span>
         <span class="trip-detail-value">${formattedTime}</span>
       </div>
@@ -464,6 +516,7 @@ function renderRouteSummary() {
   // Update overview strip
   overviewOrigin.textContent = activeRouteData.origin;
   overviewDestination.textContent = activeRouteData.destination;
+  overviewVehicleType.innerHTML = getVehicleDisplayHtml(activeRouteData.vehicleType);
   overviewDistance.textContent = formatDistance(remainingKm, currentUnit);
 
   // Show initial 5-second demo countdown format if countdown hasn't started yet
@@ -603,7 +656,7 @@ function handleStartRoute() {
   // TODO: MAKE THIS DYNAMIC
   // Currently only accepting "Intramuros" for the static front-end prototype.
   // When integrating the MapQuest Directions API backend, remove this check
-  // and change this to accept anything that is entered by the user.
+  // and pass selectedVehicleType ('car' -> 'fastest', 'walk' -> 'pedestrian').
   // =========================================================================
   if (destination.toLowerCase() !== "intramuros") {
     Swal.fire({
@@ -616,14 +669,15 @@ function handleStartRoute() {
     return;
   }
 
-  // Load synthetic route with the selected or custom Starting Location
+  // Load synthetic route with the selected or custom Starting Location & Vehicle Type
   stopEtaCountdown();
   isSelectingLocation = false;
   isTripCompleted = false;
   currentStepIndex = 0;
   activeRouteData = {
     ...UST_TO_INTRAMUROS_ROUTE,
-    origin: origin
+    origin: origin,
+    vehicleType: selectedVehicleType
   };
   renderRouteSummary();
 
@@ -654,6 +708,9 @@ function resetApplication() {
   startLocationDropdownBtn.disabled = false;
   customDropdownBtn.disabled = false;
   usePresetStartDropdown();
+
+  vehicleTypeDropdownBtn.disabled = false;
+  setVehicleType("car");
 
   destInput.value = "";
   destInput.disabled = false;
@@ -690,19 +747,22 @@ confirmRouteBtn.addEventListener("click", () => {
   const totalKm = activeRouteData.steps.reduce((sum, s) => sum + s.distanceKm, 0);
   const formattedDist = formatDistance(totalKm, currentUnit);
   const formattedDemoTime = `${DEMO_INITIAL_SECONDS} secs (Demo)`;
+  const modeLabel = activeRouteData.vehicleType === "walk" ? "Walk" : "Car";
+  const modeIconClass = activeRouteData.vehicleType === "walk" ? "bi-person-walking" : "bi-car-front-fill";
   const tripGridHtml = buildTripDetailsGridHtml(
-    activeRouteData.origin,
-    activeRouteData.destination,
-    formattedDist,
-    formattedDemoTime
-  );
+  activeRouteData.origin,
+  activeRouteData.destination,
+  activeRouteData.vehicleType,
+  formattedDist,
+  formattedDemoTime
+);
 
   // Step 1: Yes/No Confirmation Modal
   Swal.fire({
     icon: "question",
     title: "Confirm Route?",
     html: `
-      <p class="mb-1">Send this trip summary to the <strong>UST Webex Monitoring Room</strong>?</p>
+      <p class="mb-1">Send this <strong>${modeLabel}</strong> trip summary to the <strong>UST Webex Monitoring Room</strong>?</p>
       ${tripGridHtml}
     `,
     showCancelButton: true,
@@ -733,6 +793,7 @@ confirmRouteBtn.addEventListener("click", () => {
         startLocationDropdownBtn.disabled = true;
         startLocationInput.disabled = true;
         customDropdownBtn.disabled = true;
+        vehicleTypeDropdownBtn.disabled = true;
         destInput.disabled = true;
         startRouteBtn.disabled = true;
         actionHelperText.innerHTML = `
@@ -748,8 +809,8 @@ confirmRouteBtn.addEventListener("click", () => {
           html: `
             <p class="mb-1 text-muted small">The trip summary has been posted to the UST Webex Room.</p>
             <div class="webex-status-banner">
-              <i class="bi bi-broadcast"></i>
-              <span>UST Off-Campus Activity Departed &bull; 15-min Auto-Updates Active</span>
+              <i class="bi ${modeIconClass}"></i>
+              <span>Mode: ${modeLabel} &bull; 15-min Auto-Updates Active</span>
             </div>
             ${tripGridHtml}
           `,
