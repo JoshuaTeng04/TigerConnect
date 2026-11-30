@@ -5,15 +5,14 @@
 // Conversion constant: 1 kilometer = 0.621371 miles
 const KM_TO_MILES = 0.621371;
 
-// Preset Origin
+// Preset Origin & Coordinates
 const PRESET_ORIGIN = "University of Santo Tomas";
-
-// Demo Timer Duration: Set to 5 seconds so you can test the arrival pop-up immediately
-// const DEMO_INITIAL_SECONDS = 5;
+const PRESET_ORIGIN_COORDS = "14.6099,120.9896";
 
 // Application State
 let currentUnit = "km"; // 'km' (Metric) or 'mi' (English)
 let isCustomStartMode = false;
+let selectedVehicleType = "car"; // 'car' or 'walk'
 let activeRouteData = null;
 let countdownAnimationId = null;
 let countdownEndTimestamp = null;
@@ -21,7 +20,7 @@ let isSelectingLocation = false;
 let currentStepIndex = 0;
 let isTripCompleted = false;
 
-// Synthetic Route Data (Only UST to Intramuros retained for front-end prototype)
+// Synthetic Route Data (Fallback prototype structure)
 const UST_TO_INTRAMUROS_ROUTE = {
   origin: "University of Santo Tomas",
   destination: "Intramuros",
@@ -61,19 +60,45 @@ const selectCustomStartOption = document.getElementById(
 );
 const customStartWrapper = document.getElementById("customStartWrapper");
 const startLocationInput = document.getElementById("startLocationInput");
-// Preset UST España coordinates used when the default UST dropdown is active
-const PRESET_ORIGIN_COORDS = "14.6099,120.9896";
+const customDropdownBtn = document.getElementById("customDropdownBtn");
+const customMenuUstOption = document.getElementById("customMenuUstOption");
+const customMenuCustomOption = document.getElementById(
+  "customMenuCustomOption",
+);
+const destInput = document.getElementById("destinationLocation");
+const vehicleTypeDropdownBtn = document.getElementById(
+  "vehicleTypeDropdownBtn",
+);
+const selectedVehicleIcon = document.getElementById("selectedVehicleIcon");
+const selectedVehicleLabel = document.getElementById("selectedVehicleLabel");
+const selectCarOption = document.getElementById("selectCarOption");
+const selectWalkOption = document.getElementById("selectWalkOption");
+const startRouteBtn = document.getElementById("startRouteBtn");
+const unitMetricBtn = document.getElementById("unitMetricBtn");
+const unitEnglishBtn = document.getElementById("unitEnglishBtn");
+const emptyStateBox = document.getElementById("emptyStateBox");
+const routeSummarySection = document.getElementById("routeSummarySection");
+const routeUnderwayPill = document.getElementById("routeUnderwayPill");
+const overviewOrigin = document.getElementById("overviewOrigin");
+const overviewDestination = document.getElementById("overviewDestination");
+const overviewVehicleType = document.getElementById("overviewVehicleType");
+const overviewDistance = document.getElementById("overviewDistance");
+const overviewTime = document.getElementById("overviewTime");
+const selectionPromptBanner = document.getElementById("selectionPromptBanner");
+const routeTableContainer = document.getElementById("routeTableContainer");
+const routeTableBody = document.getElementById("routeTableBody");
+const actionHelperText = document.getElementById("actionHelperText");
+const confirmRouteBtn = document.getElementById("confirmRouteBtn");
+const cancelRouteBtn = document.getElementById("cancelRouteBtn");
 
 /**
  * Attach a debounced Bootstrap autosuggest dropdown to any text input.
  * Stores verified "lat,lng" coordinates in inputElement.dataset.coords upon selection.
  */
 function attachLocationAutocomplete(inputElement) {
-  // Ensure the parent container is positioned relatively so the dropdown aligns cleanly
   const parentContainer = inputElement.parentElement;
   parentContainer.style.position = "relative";
 
-  // Create a Bootstrap list-group dropdown element for displaying suggestions
   const dropdown = document.createElement("div");
   dropdown.className = "list-group position-absolute w-100 shadow-sm d-none";
   dropdown.style.top = "100%";
@@ -83,26 +108,20 @@ function attachLocationAutocomplete(inputElement) {
   dropdown.style.overflowY = "auto";
   parentContainer.appendChild(dropdown);
 
-  // Store the debounce timer ID to avoid firing a request on every single keystroke
   let debounceTimer = null;
 
-  // Listen for user typing inside the input field
   inputElement.addEventListener("input", () => {
-    // Clear any previously selected coordinates since the user edited the text
     delete inputElement.dataset.coords;
     const query = inputElement.value.trim();
 
-    // Cancel any pending debounce timer
     clearTimeout(debounceTimer);
 
-    // Hide the dropdown if fewer than 2 characters are entered
     if (query.length < 2) {
       dropdown.classList.add("d-none");
       dropdown.innerHTML = "";
       return;
     }
 
-    // Wait 300ms after the user stops typing before querying /api/suggest
     debounceTimer = setTimeout(async () => {
       try {
         const res = await fetch(`/api/suggest?q=${encodeURIComponent(query)}`);
@@ -110,14 +129,12 @@ function attachLocationAutocomplete(inputElement) {
         const data = await res.json();
         const items = data.suggestions || [];
 
-        // Hide the dropdown if no matching locations were returned
         if (items.length === 0) {
           dropdown.classList.add("d-none");
           dropdown.innerHTML = "";
           return;
         }
 
-        // Render each suggestion as a clickable Bootstrap list-group button
         dropdown.innerHTML = "";
         items.forEach((item) => {
           const btn = document.createElement("button");
@@ -129,7 +146,6 @@ function attachLocationAutocomplete(inputElement) {
             <span class="badge text-bg-light border text-muted">${escapeHtml(item.source)}</span>
           `;
 
-          // Populate the input and save coordinates when a suggestion is clicked
           btn.addEventListener("click", () => {
             inputElement.value = item.display_name;
             inputElement.dataset.coords = item.coords;
@@ -139,44 +155,19 @@ function attachLocationAutocomplete(inputElement) {
           dropdown.appendChild(btn);
         });
 
-        // Reveal the populated dropdown menu
         dropdown.classList.remove("d-none");
       } catch (err) {
-        // Hide dropdown silently on transient network errors
         dropdown.classList.add("d-none");
       }
     }, 300);
   });
 
-  // Hide the dropdown whenever the user clicks outside the input or menu
   document.addEventListener("click", (event) => {
     if (!parentContainer.contains(event.target)) {
       dropdown.classList.add("d-none");
     }
   });
 }
-const customDropdownBtn = document.getElementById("customDropdownBtn");
-const customMenuUstOption = document.getElementById("customMenuUstOption");
-const customMenuCustomOption = document.getElementById(
-  "customMenuCustomOption",
-);
-const destInput = document.getElementById("destinationLocation");
-const startRouteBtn = document.getElementById("startRouteBtn");
-const unitMetricBtn = document.getElementById("unitMetricBtn");
-const unitEnglishBtn = document.getElementById("unitEnglishBtn");
-const emptyStateBox = document.getElementById("emptyStateBox");
-const routeSummarySection = document.getElementById("routeSummarySection");
-const routeUnderwayPill = document.getElementById("routeUnderwayPill");
-const overviewOrigin = document.getElementById("overviewOrigin");
-const overviewDestination = document.getElementById("overviewDestination");
-const overviewDistance = document.getElementById("overviewDistance");
-const overviewTime = document.getElementById("overviewTime");
-const selectionPromptBanner = document.getElementById("selectionPromptBanner");
-const routeTableContainer = document.getElementById("routeTableContainer");
-const routeTableBody = document.getElementById("routeTableBody");
-const actionHelperText = document.getElementById("actionHelperText");
-const confirmRouteBtn = document.getElementById("confirmRouteBtn");
-const cancelRouteBtn = document.getElementById("cancelRouteBtn");
 
 /**
  * Return the active Starting Location (either preset UST or custom typed input).
@@ -209,6 +200,35 @@ function useCustomStartInput() {
   startLocationInput.focus();
 }
 
+/**
+ * Switch Vehicle Type ('car' or 'walk') and update the dropdown button icon & label.
+ */
+function setVehicleType(type) {
+  selectedVehicleType = type;
+
+  if (type === "walk") {
+    selectedVehicleIcon.className = "bi bi-person-walking";
+    selectedVehicleLabel.textContent = "Walk";
+    selectWalkOption.classList.add("active");
+    selectCarOption.classList.remove("active");
+  } else {
+    selectedVehicleIcon.className = "bi bi-car-front-fill";
+    selectedVehicleLabel.textContent = "Car";
+    selectCarOption.classList.add("active");
+    selectWalkOption.classList.remove("active");
+  }
+}
+
+/**
+ * Return formatted icon + label HTML for the active vehicle type ('car' or 'walk').
+ */
+function getVehicleDisplayHtml(vehicleType) {
+  if (vehicleType === "walk") {
+    return `<i class="bi bi-person-walking me-1"></i> Walk`;
+  }
+  return `<i class="bi bi-car-front-fill me-1"></i> Car`;
+}
+
 // Starting Location Dropdown & Custom Input Event Listeners
 selectUstOption.addEventListener("click", () => {
   usePresetStartDropdown();
@@ -224,6 +244,15 @@ customMenuUstOption.addEventListener("click", () => {
 
 customMenuCustomOption.addEventListener("click", () => {
   startLocationInput.focus();
+});
+
+// Vehicle Type Dropdown Event Listeners
+selectCarOption.addEventListener("click", () => {
+  setVehicleType("car");
+});
+
+selectWalkOption.addEventListener("click", () => {
+  setVehicleType("walk");
 });
 
 /**
@@ -347,24 +376,21 @@ function handleEtaExpired() {
     html: `Have you arrived at <strong>${escapeHtml(activeRouteData.destination)}</strong>?`,
     showCancelButton: true,
     confirmButtonText: "Yes, We Have Arrived!",
-    cancelButtonText: "No, Delayed Due to Traffic",
+    cancelButtonText: "No, Delay Has Occured",
     confirmButtonColor: "#15803d",
     cancelButtonColor: "#dc2626",
     allowOutsideClick: false,
     allowEscapeKey: false,
   }).then((result) => {
     if (result.isConfirmed) {
-      // User confirmed safe arrival
       isTripCompleted = true;
       isSelectingLocation = false;
       selectionPromptBanner.classList.add("d-none");
       routeTableContainer.classList.remove("selection-active");
 
-      // Update status pill to green "Arrived"
       routeUnderwayPill.className = "route-underway-pill pill-arrived";
       routeUnderwayPill.innerHTML = `<i class="bi bi-check-circle-fill"></i> Arrived`;
 
-      // Update bottom button to allow starting a fresh trip
       cancelRouteBtn.className = "btn-confirm-route";
       cancelRouteBtn.innerHTML = `<i class="bi bi-arrow-counterclockwise"></i> Start New Route`;
 
@@ -391,10 +417,9 @@ function handleEtaExpired() {
         timerProgressBar: true,
       });
     } else if (result.dismiss === Swal.DismissReason.cancel) {
-      // User reported traffic delay -> Prompt to select current location on the route table
       Swal.fire({
         icon: "warning",
-        title: "Delayed Due to Traffic",
+        title: "Delayed",
         html: `Select where you are on the route table below to recalibrate your remaining ETA and notify Webex.`,
         confirmButtonText: "Select Current Location",
         confirmButtonColor: "#111111",
@@ -420,7 +445,7 @@ function enableLocationSelectionMode() {
 
   actionHelperText.innerHTML = `
     <i class="bi bi-hand-index-thumb-fill text-danger me-1"></i>
-    Click the step in the table above where the bus is currently located.
+    Click the step in the table above where the group is currently located.
   `;
 
   renderRouteSummary();
@@ -439,7 +464,6 @@ function handleStepSelected(stepIndex) {
   selectionPromptBanner.classList.add("d-none");
   routeTableContainer.classList.remove("selection-active");
 
-  // Calculate remaining distance & duration from the selected step to the destination
   const remainingSteps = activeRouteData.steps.slice(stepIndex);
   const remainingKm = remainingSteps.reduce((sum, s) => sum + s.distanceKm, 0);
   const remainingMins = remainingSteps.reduce(
@@ -448,7 +472,6 @@ function handleStepSelected(stepIndex) {
   );
   const selectedStep = activeRouteData.steps[stepIndex];
 
-  // Update status pill back to active tracking
   routeUnderwayPill.className = "route-underway-pill";
   routeUnderwayPill.innerHTML = `<i class="bi bi-broadcast"></i> Route Underway (Recalibrated)`;
 
@@ -457,7 +480,6 @@ function handleStepSelected(stepIndex) {
     ETA recalibrated from Step ${stepIndex + 1}. Automated Webex tracking is active.
   `;
 
-  // Re-render table and restart countdown with the adjusted remaining ETA
   renderRouteSummary();
   const adjustedDurationMs = remainingMins * 60 * 1000;
   startEtaCountdown(adjustedDurationMs);
@@ -467,6 +489,7 @@ function handleStepSelected(stepIndex) {
   const gridHtml = buildTripDetailsGridHtml(
     `Step ${stepIndex + 1}: ${selectedStep.maneuver}`,
     activeRouteData.destination,
+    activeRouteData.vehicleType,
     formattedRemainingDist,
     formattedRemainingTime,
   );
@@ -475,10 +498,10 @@ function handleStepSelected(stepIndex) {
     icon: "info",
     title: "ETA Adjusted & Webex Updated!",
     html: `
-      <p class="mb-1 text-muted small">Traffic delay reported. Remaining travel time has been recalculated.</p>
+      <p class="mb-1 text-muted small">Delay reported. Remaining travel time has been recalculated.</p>
       <div class="webex-status-banner">
         <i class="bi bi-exclamation-triangle-fill"></i>
-        <span>Traffic Delay Alert Sent to UST Webex Room</span>
+        <span>Delay Alert Sent to UST Webex Room</span>
       </div>
       ${gridHtml}
     `,
@@ -489,10 +512,7 @@ function handleStepSelected(stepIndex) {
 }
 
 /**
- * Return directional icon HTML based on maneuver keywords:
- * - Turn Left -> left turn arrow
- * - Turn Right -> right turn arrow
- * - Continue / Straight / Default -> straight upward arrow
+ * Return directional icon HTML based on maneuver keywords.
  */
 function getManeuverIconHtml(maneuverText) {
   const text = maneuverText.toLowerCase();
@@ -507,8 +527,7 @@ function getManeuverIconHtml(maneuverText) {
 }
 
 /**
- * Color-coding classification for Distance:
- * Green = Short (< 1.0 km), Blue = Neutral (1.0 - 1.3 km), Red = Long (> 1.3 km)
+ * Color-coding classification for Distance.
  */
 function getDistanceBadgeMeta(distanceKm) {
   if (distanceKm < 1.0) {
@@ -521,8 +540,7 @@ function getDistanceBadgeMeta(distanceKm) {
 }
 
 /**
- * Color-coding classification for Step Duration:
- * Green = Short (<= 5 mins), Blue = Neutral (6 - 7 mins), Red = Long (>= 8 mins)
+ * Color-coding classification for Step Duration.
  */
 function getTimeBadgeMeta(durationMin) {
   if (durationMin <= 5) {
@@ -544,12 +562,14 @@ function escapeHtml(str) {
 }
 
 /**
- * Build the 2x2 Trip Details Grid HTML (50% share each box)
- * used in SweetAlert2 Modals.
+ * Build the Trip Details Grid HTML used in SweetAlert2 Modals:
+ * - Row 1: From / Current (50%) & Destination (50%)
+ * - Row 2: Vehicle Type (33.33%), Distance (33.33%), Est. Time (33.33%)
  */
 function buildTripDetailsGridHtml(
   origin,
   destination,
+  vehicleType,
   formattedDist,
   formattedTime,
 ) {
@@ -563,11 +583,15 @@ function buildTripDetailsGridHtml(
         <span class="trip-detail-label">Destination</span>
         <span class="trip-detail-value">${escapeHtml(destination)}</span>
       </div>
-      <div class="trip-detail-box box-highlight-gold">
+      <div class="trip-detail-box box-third">
+        <span class="trip-detail-label">Vehicle Type</span>
+        <span class="trip-detail-value">${getVehicleDisplayHtml(vehicleType)}</span>
+      </div>
+      <div class="trip-detail-box box-third box-highlight-gold">
         <span class="trip-detail-label">Distance</span>
         <span class="trip-detail-value">${formattedDist}</span>
       </div>
-      <div class="trip-detail-box box-highlight-gold">
+      <div class="trip-detail-box box-third box-highlight-gold">
         <span class="trip-detail-label">Est. Time</span>
         <span class="trip-detail-value">${formattedTime}</span>
       </div>
@@ -581,7 +605,6 @@ function buildTripDetailsGridHtml(
 function renderRouteSummary() {
   if (!activeRouteData) return;
 
-  // Calculate remaining totals from currentStepIndex onward
   const remainingSteps = activeRouteData.steps.slice(currentStepIndex);
   const remainingKm = remainingSteps.reduce(
     (sum, step) => sum + step.distanceKm,
@@ -591,6 +614,9 @@ function renderRouteSummary() {
   // Update overview strip
   overviewOrigin.textContent = activeRouteData.origin;
   overviewDestination.textContent = activeRouteData.destination;
+  overviewVehicleType.innerHTML = getVehicleDisplayHtml(
+    activeRouteData.vehicleType,
+  );
   overviewDistance.textContent = formatDistance(remainingKm, currentUnit);
 
   // Display the real MapQuest ETA (HH:MM:SS) before the live countdown starts
@@ -604,7 +630,7 @@ function renderRouteSummary() {
     overviewTime.textContent = formatCountdownMs(initialSeconds * 1000);
   }
 
-  // Build table rows with individual step durations (summing to 25 mins) & color-coded pills
+  // Build table rows with individual step durations & color-coded pills
   routeTableBody.innerHTML = "";
 
   activeRouteData.steps.forEach((step, index) => {
@@ -660,7 +686,6 @@ function renderRouteSummary() {
       <td>${timeCellHtml}</td>
     `;
 
-    // Allow clicking any row when in Traffic Delay Selection Mode
     tr.addEventListener("click", () => {
       if (isSelectingLocation) {
         handleStepSelected(index);
@@ -670,7 +695,6 @@ function renderRouteSummary() {
     routeTableBody.appendChild(tr);
   });
 
-  // Reveal the summary section cleanly
   emptyStateBox.classList.add("d-none");
   routeSummarySection.classList.remove("d-none");
 }
@@ -692,17 +716,12 @@ unitMetricBtn.addEventListener("click", () => setUnit("km"));
 unitEnglishBtn.addEventListener("click", () => setUnit("mi"));
 
 /**
- * Validate starting location and destination inputs, then generate the route summary.
- */
-/**
  * Validate starting location and destination inputs, then fetch a live route from FastAPI.
  */
 async function handleStartRoute() {
-  // Retrieve the active starting location (UST preset or custom input) and destination
   const origin = getStartingLocation();
   const destination = destInput.value.trim();
 
-  // Error 1: Empty Starting Location (when in custom input mode)
   if (!origin) {
     Swal.fire({
       icon: "error",
@@ -714,7 +733,6 @@ async function handleStartRoute() {
     return;
   }
 
-  // Error 2: Empty Destination
   if (!destination) {
     Swal.fire({
       icon: "error",
@@ -726,7 +744,6 @@ async function handleStartRoute() {
     return;
   }
 
-  // Error 3: Identical Starting Location and Destination
   if (origin.toLowerCase() === destination.toLowerCase()) {
     Swal.fire({
       icon: "error",
@@ -738,7 +755,6 @@ async function handleStartRoute() {
     return;
   }
 
-  // Display a non-dismissible loading modal while querying the MapQuest backend
   Swal.fire({
     title: "Analyzing Route...",
     html: "Fetching live turn-by-turn directions from MapQuest...",
@@ -751,13 +767,11 @@ async function handleStartRoute() {
   });
 
   try {
-    // Resolve coordinates: use UST preset coords if in preset mode, or dataset.coords if selected
     const originCoords = isCustomStartMode
       ? startLocationInput.dataset.coords || null
       : PRESET_ORIGIN_COORDS;
     const destinationCoords = destInput.dataset.coords || null;
 
-    // Send a POST request to the FastAPI /api/route endpoint with locations and optional coords
     const response = await fetch("/api/route", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -766,13 +780,12 @@ async function handleStartRoute() {
         destination,
         origin_coords: originCoords,
         destination_coords: destinationCoords,
+        vehicle_type: selectedVehicleType,
       }),
     });
 
-    // Parse the JSON response body from FastAPI
     const routeData = await response.json();
 
-    // Handle HTTP error responses (e.g., unroutable address, invalid API key, timeout)
     if (!response.ok) {
       Swal.fire({
         icon: "error",
@@ -785,22 +798,21 @@ async function handleStartRoute() {
       return;
     }
 
-    // Close the loading modal once valid route data is received
     Swal.close();
 
-    // Reset any previous countdown or selection state before loading the new route
     stopEtaCountdown();
     isSelectingLocation = false;
     isTripCompleted = false;
     currentStepIndex = 0;
 
-    // Store the live MapQuest route payload in application state
-    activeRouteData = routeData;
+    activeRouteData = {
+      ...routeData,
+      vehicleType:
+        routeData.vehicleType || routeData.vehicle_type || selectedVehicleType,
+    };
 
-    // Render the route overview strip and color-coded turn-by-turn table
     renderRouteSummary();
 
-    // Smoothly scroll to the summary table on smaller screens
     if (window.innerWidth < 768) {
       routeSummarySection.scrollIntoView({
         behavior: "smooth",
@@ -808,7 +820,6 @@ async function handleStartRoute() {
       });
     }
   } catch (error) {
-    // Handle network failures when the FastAPI server is unreachable
     Swal.fire({
       icon: "error",
       title: "Connection Error",
@@ -836,26 +847,28 @@ function resetApplication() {
   currentStepIndex = 0;
 
   startLocationInput.value = "";
+  delete startLocationInput.dataset.coords;
   startLocationInput.disabled = false;
   startLocationDropdownBtn.disabled = false;
   customDropdownBtn.disabled = false;
   usePresetStartDropdown();
 
+  vehicleTypeDropdownBtn.disabled = false;
+  setVehicleType("car");
+
   destInput.value = "";
+  delete destInput.dataset.coords;
   destInput.disabled = false;
   startRouteBtn.disabled = false;
 
-  // Reset unit back to Metric (km)
   setUnit("km");
 
-  // Clear table and toggle UI sections back to initial state
   routeTableBody.innerHTML = "";
   routeSummarySection.classList.add("d-none");
   emptyStateBox.classList.remove("d-none");
   selectionPromptBanner.classList.add("d-none");
   routeTableContainer.classList.remove("selection-active");
 
-  // Reset confirmation / active route UI elements
   routeUnderwayPill.className = "route-underway-pill d-none";
   routeUnderwayPill.innerHTML = `<i class="bi bi-broadcast"></i> Route Underway`;
   confirmRouteBtn.classList.remove("d-none");
@@ -882,9 +895,15 @@ confirmRouteBtn.addEventListener("click", () => {
   const totalSec = activeRouteData.totalDurationSec || totalMins * 60;
   const formattedDist = formatDistance(totalKm, currentUnit);
   const formattedEta = formatTotalTime(totalMins);
+  const modeLabel = activeRouteData.vehicleType === "walk" ? "Walk" : "Car";
+  const modeIconClass =
+    activeRouteData.vehicleType === "walk"
+      ? "bi-person-walking"
+      : "bi-car-front-fill";
   const tripGridHtml = buildTripDetailsGridHtml(
     activeRouteData.origin,
     activeRouteData.destination,
+    activeRouteData.vehicleType,
     formattedDist,
     formattedEta,
   );
@@ -894,7 +913,7 @@ confirmRouteBtn.addEventListener("click", () => {
     icon: "question",
     title: "Confirm Route?",
     html: `
-      <p class="mb-1">Send this trip summary to the <strong>UST Webex Monitoring Room</strong>?</p>
+      <p class="mb-1">Send this <strong>${modeLabel}</strong> trip summary to the <strong>UST Webex Monitoring Room</strong>?</p>
       ${tripGridHtml}
     `,
     showCancelButton: true,
@@ -917,7 +936,6 @@ confirmRouteBtn.addEventListener("click", () => {
           Swal.showLoading();
         },
       }).then(() => {
-        // Update UI to Active / Route Underway state & start 5-second countdown
         confirmRouteBtn.classList.add("d-none");
         routeUnderwayPill.className = "route-underway-pill";
         routeUnderwayPill.innerHTML = `<i class="bi bi-broadcast"></i> Route Underway`;
@@ -925,24 +943,24 @@ confirmRouteBtn.addEventListener("click", () => {
         startLocationDropdownBtn.disabled = true;
         startLocationInput.disabled = true;
         customDropdownBtn.disabled = true;
+        vehicleTypeDropdownBtn.disabled = true;
         destInput.disabled = true;
         startRouteBtn.disabled = true;
         actionHelperText.innerHTML = `
           <i class="bi bi-broadcast text-danger me-1"></i>
           Route is currently underway. Automated Webex tracking is active.
         `;
-        // Start live countdown using the real traffic-adjusted MapQuest ETA
         startEtaCountdown(totalSec * 1000);
 
-        // Step 2b: Auto-closing "Webex Update Sent!" panel (~2.2 seconds so you see the arrival modal right at 5s)
+        // Step 2b: Auto-closing "Webex Update Sent!" panel
         Swal.fire({
           icon: "success",
           title: "Webex Update Sent!",
           html: `
             <p class="mb-1 text-muted small">The trip summary has been posted to the UST Webex Room.</p>
             <div class="webex-status-banner">
-              <i class="bi bi-broadcast"></i>
-              <span>UST Off-Campus Activity Departed &bull; 15-min Auto-Updates Active</span>
+              <i class="bi ${modeIconClass}"></i>
+              <span>Mode: ${modeLabel} &bull; 15-min Auto-Updates Active</span>
             </div>
             ${tripGridHtml}
           `,
@@ -952,7 +970,6 @@ confirmRouteBtn.addEventListener("click", () => {
         });
       });
     } else if (result.dismiss === Swal.DismissReason.cancel) {
-      // Step 3: "Confirmation Cancelled" popup when "No" is clicked
       Swal.fire({
         icon: "info",
         title: "Confirmation Cancelled",
@@ -972,7 +989,6 @@ confirmRouteBtn.addEventListener("click", () => {
 cancelRouteBtn.addEventListener("click", () => {
   if (!activeRouteData) return;
 
-  // If the trip is already completed, reset directly for a new route
   if (isTripCompleted) {
     resetApplication();
     return;
@@ -1002,6 +1018,7 @@ cancelRouteBtn.addEventListener("click", () => {
     }
   });
 });
+
 // Initialize autocomplete on both the custom Starting Location and Destination inputs
 attachLocationAutocomplete(startLocationInput);
 attachLocationAutocomplete(destInput);

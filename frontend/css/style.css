@@ -96,11 +96,11 @@ h1, h2, h3, h4, .brand-font {
   border-radius: 999px;
 }
 
-/* 40% / 40% / 20% Inline Input Row */
+/* 4-Column Inline Input Row (Start Location / Destination / Vehicle Type / Start Route) */
 .route-input-grid {
   display: grid;
-  grid-template-columns: 4fr 4fr 2fr;
-  gap: 1rem;
+  grid-template-columns: 3.4fr 3.2fr 2fr 1.8fr;
+  gap: 0.85rem;
   align-items: end;
 }
 
@@ -134,7 +134,7 @@ h1, h2, h3, h4, .brand-font {
   outline: none;
 }
 
-/* Starting Location Dropdown & Custom Input */
+/* Starting Location & Vehicle Type Dropdowns */
 .start-dropdown-toggle {
   display: flex;
   align-items: center;
@@ -382,6 +382,12 @@ h1, h2, h3, h4, .brand-font {
   padding: 1.15rem 1.25rem;
   margin-bottom: 1.25rem;
   border: 2px solid var(--ust-black);
+}
+
+.overview-row-divider {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  padding-bottom: 0.85rem;
+  margin-bottom: 0.85rem;
 }
 
 .overview-metric-label {
@@ -650,16 +656,17 @@ h1, h2, h3, h4, .brand-font {
   color: var(--ust-black) !important;
 }
 
-/* 2x2 Trip Details Grid (50% / 50% share per row) inside SweetAlert2 Modals */
+/* Trip Details Grid inside SweetAlert2 Modals (Row 1: 50%/50%, Row 2: 33.33%/33.33%/33.33%) */
 .trip-details-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 0.65rem;
   margin-top: 0.85rem;
   text-align: left;
 }
 
 .trip-detail-box {
+  grid-column: span 3;
   background-color: #fafafa;
   border: 2px solid var(--ust-black);
   border-radius: 12px;
@@ -667,6 +674,11 @@ h1, h2, h3, h4, .brand-font {
   display: flex;
   flex-direction: column;
   justify-content: center;
+}
+
+.trip-detail-box.box-third {
+  grid-column: span 2;
+  padding: 0.65rem 0.7rem;
 }
 
 .trip-detail-box.box-highlight-gold {
@@ -718,6 +730,12 @@ h1, h2, h3, h4, .brand-font {
 }
 
 /* Responsive Adjustments */
+@media (max-width: 991px) {
+  .route-input-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 @media (max-width: 767px) {
   .ust-badge {
     display: none !important;
@@ -746,6 +764,18 @@ h1, h2, h3, h4, .brand-font {
 
   .brand-title {
     font-size: 1.35rem;
+  }
+
+  .trip-detail-box.box-third {
+    padding: 0.55rem 0.45rem;
+  }
+
+  .trip-detail-box.box-third .trip-detail-label {
+    font-size: 0.62rem;
+  }
+
+  .trip-detail-box.box-third .trip-detail-value {
+    font-size: 0.8rem;
   }
 
   /* Fit all 4 table columns cleanly inside mobile screens without horizontal cutoff */
