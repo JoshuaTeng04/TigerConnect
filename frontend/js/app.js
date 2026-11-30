@@ -583,7 +583,7 @@ function buildTripDetailsGridHtml(
         <span class="trip-detail-value">${escapeHtml(destination)}</span>
       </div>
       <div class="trip-detail-box box-third">
-        <span class="trip-detail-label">Vehicle Type</span>
+        <span class="trip-detail-label">Transportation Mode</span>
         <span class="trip-detail-value">${getVehicleDisplayHtml(vehicleType)}</span>
       </div>
       <div class="trip-detail-box box-third box-highlight-gold">
