@@ -142,16 +142,21 @@ async def get_route_directions(
     destination: str,
     origin_coords: Optional[str] = None,
     destination_coords: Optional[str] = None,
+    vehicle_type: str = "car",
 ) -> dict[str, Any]:
-    """Fetch turn-by-turn directions and traffic-aware ETA from MapQuest."""
+    """Fetch turn-by-turn directions from MapQuest for driving ('car') or walking ('walk')."""
     # Auto-resolve origin and destination coordinates if the user didn't click a dropdown item
     display_origin, resolved_origin = await resolve_location_fallback(origin, origin_coords)
     display_destination, resolved_destination = await resolve_location_fallback(
         destination, destination_coords
     )
 
-    # Build query parameters for the MapQuest Directions API v2 Free Tier
-    query_params = {
+    # Map the frontend vehicle_type ('walk' / 'car') to MapQuest's routeType parameter
+    is_walking = vehicle_type == "walk"
+    mq_route_type = "pedestrian" if is_walking else "fastest"
+
+    # Build base query parameters for the MapQuest Directions API v2 Free Tier
+    query_params: dict[str, Any] = {
         # Authenticate the request using the API key loaded from .env
         "key": settings.mapquest_api_key,
         # Pass the resolved starting coordinates or address
@@ -160,16 +165,21 @@ async def get_route_directions(
         "to": resolved_destination,
         # Request distances in kilometers so the frontend can toggle km/mi locally
         "unit": "k",
-        # Request standard plain-text turn-by-turn driving instructions
+        # Request standard plain-text turn-by-turn instructions
         "narrativeType": "text",
-        # Request the fastest driving route by default
-        "routeType": "fastest",
-        # Enable traffic-aware travel time estimation using current date/time (timeType=1)
-        "useTraffic": "true",
-        "timeType": "1",
+        # Set 'pedestrian' for walking routes or 'fastest' for driving routes
+        "routeType": mq_route_type,
         # Request JSON output format explicitly
         "outFormat": "json",
     }
+
+    if is_walking:
+        # Set walking speed in km/h (adheres to unit='k'; 4.5 km/h is a realistic group pace)
+        query_params["walkingSpeed"] = 4.5
+    else:
+        # Enable live/historical traffic estimation only for driving routes
+        query_params["useTraffic"] = "true"
+        query_params["timeType"] = "1"
 
     try:
         # Open an async HTTP client with a 15-second timeout to prevent hanging requests
@@ -208,7 +218,7 @@ async def get_route_directions(
     legs = route_data.get("legs", [])
 
     if not legs:
-        raise MapQuestError("No drivable route found between these locations.", status_code=404)
+        raise MapQuestError("No route found between these locations.", status_code=404)
 
     # Extract all turn-by-turn maneuvers from the first route leg
     raw_maneuvers = legs[0].get("maneuvers", [])
@@ -235,12 +245,12 @@ async def get_route_directions(
 
     # Calculate total route distance in kilometers rounded to 2 decimal places
     total_distance_km = round(float(route_data.get("distance", 0.0)), 2)
-    # Prefer traffic-adjusted realTime (ignoring sentinel values > 10,000,000 for road closures)
+    # Prefer traffic-adjusted realTime 
     raw_time_sec = int(route_data.get("time", 0))
     raw_real_time_sec = int(route_data.get("realTime", -1))
     effective_seconds = (
         raw_real_time_sec
-        if 0 < raw_real_time_sec < 10_000_000
+        if (not is_walking and 0 < raw_real_time_sec < 10_000_000)
         else raw_time_sec
     )
     # Convert effective total seconds into whole minutes
@@ -250,6 +260,7 @@ async def get_route_directions(
     return {
         "origin": display_origin,
         "destination": display_destination,
+        "vehicleType": vehicle_type,
         "totalDistanceKm": total_distance_km,
         "totalDurationMin": total_duration_min,
         "totalDurationSec": effective_seconds,

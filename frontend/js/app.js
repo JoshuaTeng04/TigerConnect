@@ -143,7 +143,6 @@ function attachLocationAutocomplete(inputElement) {
             "list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2 px-3 small";
           btn.innerHTML = `
             <span class="text-truncate">${escapeHtml(item.display_name)}</span>
-            <span class="badge text-bg-light border text-muted">${escapeHtml(item.source)}</span>
           `;
 
           btn.addEventListener("click", () => {
@@ -584,7 +583,7 @@ function buildTripDetailsGridHtml(
         <span class="trip-detail-value">${escapeHtml(destination)}</span>
       </div>
       <div class="trip-detail-box box-third">
-        <span class="trip-detail-label">Vehicle Type</span>
+        <span class="trip-detail-label">Transportation Mode</span>
         <span class="trip-detail-value">${getVehicleDisplayHtml(vehicleType)}</span>
       </div>
       <div class="trip-detail-box box-third box-highlight-gold">

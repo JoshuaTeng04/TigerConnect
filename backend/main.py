@@ -1,5 +1,5 @@
-# Import Optional for optional coordinate fields in request payloads
-from typing import Optional
+# Import Optional and Literal for  Pydantic model field typing
+from typing import Literal, Optional
 # Import FastAPI, HTTPException, and Query for API routing and parameter validation
 from fastapi import FastAPI, HTTPException, Query
 # Import StaticFiles to serve the HTML, CSS, and JS frontend from FastAPI
@@ -29,6 +29,10 @@ class RouteRequest(BaseModel):
     origin_coords: Optional[str] = Field(default=None, description="Optional origin lat,lng")
     # Optional verified "lat,lng" coordinates for the destination
     destination_coords: Optional[str] = Field(default=None, description="Optional destination lat,lng")
+    vehicle_type: Literal["car", "walk"] = Field(
+        default="car",
+        description="Transportation mode: 'car' (driving) or 'walk' (pedestrian)",
+    )
 
 
 @app.get("/api/health")
@@ -76,6 +80,7 @@ async def calculate_route(request_payload: RouteRequest) -> dict:
             destination=clean_destination,
             origin_coords=request_payload.origin_coords,
             destination_coords=request_payload.destination_coords,
+            vehicle_type=request_payload.vehicle_type,
         )
         # Return the normalized route payload directly to the frontend
         return route_result
