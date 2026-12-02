@@ -20,34 +20,6 @@ let isSelectingLocation = false;
 let currentStepIndex = 0;
 let isTripCompleted = false;
 
-// Synthetic Route Data (Fallback prototype structure)
-const UST_TO_INTRAMUROS_ROUTE = {
-  origin: "University of Santo Tomas",
-  destination: "Intramuros",
-  steps: [
-    {
-      maneuver: "Exit UST Main Gate and head southwest on España Blvd",
-      distanceKm: 1.2,
-      durationMin: 6,
-    },
-    {
-      maneuver: "Continue onto Quezon Blvd passing Quiapo",
-      distanceKm: 1.5,
-      durationMin: 8,
-    },
-    {
-      maneuver: "Cross Quezon Bridge and merge onto Padre Burgos Ave",
-      distanceKm: 1.1,
-      durationMin: 6,
-    },
-    {
-      maneuver: "Turn right onto Gen. Luna St into Intramuros",
-      distanceKm: 0.8,
-      durationMin: 5,
-    },
-  ],
-};
-
 // DOM Elements
 const routeForm = document.getElementById("routeForm");
 const startDropdownWrapper = document.getElementById("startDropdownWrapper");
@@ -333,10 +305,10 @@ function fireArrivalConfetti() {
  */
 function startEtaCountdown(durationMs) {
   stopEtaCountdown();
-  countdownEndTimestamp = performance.now() + durationMs;
+  countdownEndTimestamp = Date.now() + durationMs;
 
-  function updateFrame(now) {
-    const remaining = countdownEndTimestamp - now;
+  function updateFrame() {
+    const remaining = countdownEndTimestamp - Date.now();
     if (remaining <= 0) {
       overviewTime.textContent = "00:00:00";
       countdownAnimationId = null;
@@ -465,10 +437,11 @@ function handleStepSelected(stepIndex) {
 
   const remainingSteps = activeRouteData.steps.slice(stepIndex);
   const remainingKm = remainingSteps.reduce((sum, s) => sum + s.distanceKm, 0);
-  const remainingMins = remainingSteps.reduce(
-    (sum, s) => sum + s.durationMin,
+  const remainingSec = remainingSteps.reduce(
+    (sum, s) => sum + (s.durationSec ?? s.durationMin * 60),
     0,
   );
+  const remainingMins = Math.ceil(remainingSec / 60);
   const selectedStep = activeRouteData.steps[stepIndex];
 
   routeUnderwayPill.className = "route-underway-pill";
@@ -480,7 +453,7 @@ function handleStepSelected(stepIndex) {
   `;
 
   renderRouteSummary();
-  const adjustedDurationMs = remainingMins * 60 * 1000;
+  const adjustedDurationMs = remainingSec * 1000;
   startEtaCountdown(adjustedDurationMs);
 
   const formattedRemainingDist = formatDistance(remainingKm, currentUnit);
