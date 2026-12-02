@@ -333,10 +333,10 @@ function fireArrivalConfetti() {
  */
 function startEtaCountdown(durationMs) {
   stopEtaCountdown();
-  countdownEndTimestamp = performance.now() + durationMs;
+  countdownEndTimestamp = Date.now() + durationMs;
 
-  function updateFrame(now) {
-    const remaining = countdownEndTimestamp - now;
+  function updateFrame() {
+    const remaining = countdownEndTimestamp - Date.now();
     if (remaining <= 0) {
       overviewTime.textContent = "00:00:00";
       countdownAnimationId = null;
