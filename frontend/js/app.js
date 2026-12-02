@@ -19,6 +19,16 @@ let countdownEndTimestamp = null;
 let isSelectingLocation = false;
 let currentStepIndex = 0;
 let isTripCompleted = false;
+let progressTimerId = null;
+let legStartTimestamp = null; // when the current leg began (departure or last delay report)
+let legDurationSec = 0; // trip seconds expected for the current leg
+let legStartStepIndex = 0; // step the group was on when the current leg began
+
+// Demo mode: open the page as /?demo to run trips 60 times faster
+const DEMO_MODE = new URLSearchParams(window.location.search).has("demo");
+const TIME_SCALE = DEMO_MODE ? 60 : 1;
+// Send an estimated progress update to Webex every 15 minutes of trip time
+const PROGRESS_INTERVAL_MS = (15 * 60 * 1000) / TIME_SCALE;
 
 // DOM Elements
 const routeForm = document.getElementById("routeForm");
@@ -305,10 +315,11 @@ function fireArrivalConfetti() {
  */
 function startEtaCountdown(durationMs) {
   stopEtaCountdown();
-  countdownEndTimestamp = Date.now() + durationMs;
+  // In demo mode the trip runs TIME_SCALE times faster
+  countdownEndTimestamp = Date.now() + durationMs / TIME_SCALE;
 
   function updateFrame() {
-    const remaining = countdownEndTimestamp - Date.now();
+    const remaining = (countdownEndTimestamp - Date.now()) * TIME_SCALE;
     if (remaining <= 0) {
       overviewTime.textContent = "00:00:00";
       countdownAnimationId = null;
@@ -333,6 +344,153 @@ function stopEtaCountdown() {
   countdownEndTimestamp = null;
 }
 
+/* =====================================================================
+   WEBEX NOTIFICATIONS
+   ===================================================================== */
+
+/**
+ * Return a step's duration in seconds.
+ */
+function getStepSeconds(step) {
+  return step.durationSec ?? step.durationMin * 60;
+}
+
+/**
+ * Send a departure, progress, delay or arrival update to the Webex room
+ * through the backend. Returns true if Webex accepted it.
+ */
+async function sendWebexUpdate(event, details = {}) {
+  if (!activeRouteData) return false;
+
+  try {
+    const response = await fetch("/api/notify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        event,
+        origin: activeRouteData.origin,
+        destination: activeRouteData.destination,
+        vehicle_type: activeRouteData.vehicleType,
+        unit: currentUnit,
+        ...details,
+      }),
+    });
+    return response.ok;
+  } catch (error) {
+    return false;
+  }
+}
+
+/**
+ * Return the black Webex status banner, or a warning if the update failed.
+ */
+function getWebexBannerHtml(sent, iconClass, successText) {
+  if (sent) {
+    return `
+      <div class="webex-status-banner">
+        <i class="bi ${iconClass}"></i>
+        <span>${successText}</span>
+      </div>
+    `;
+  }
+  return `
+    <div class="webex-status-banner">
+      <i class="bi bi-exclamation-octagon-fill"></i>
+      <span>Webex update failed. Please post this update in the room manually.</span>
+    </div>
+  `;
+}
+
+/**
+ * Estimate where the group is using time-based route interpolation:
+ * the share of the leg's time that has passed is spread over the
+ * remaining steps according to their MapQuest durations.
+ */
+function estimateTripProgress() {
+  const legSteps = activeRouteData.steps.slice(legStartStepIndex);
+
+  // Trip seconds that have passed since departure or the last delay report
+  const elapsedSec = ((Date.now() - legStartTimestamp) / 1000) * TIME_SCALE;
+  const remainingSec = Math.max(0, Math.round(legDurationSec - elapsedSec));
+  const shareDone =
+    legDurationSec > 0 ? Math.min(elapsedSec / legDurationSec, 1) : 1;
+
+  // Walk through the steps until the elapsed share of step time is used up
+  const legStepSec = legSteps.reduce((sum, s) => sum + getStepSeconds(s), 0);
+  let secToPlace = shareDone * legStepSec;
+  let offset = 0;
+  while (
+    offset < legSteps.length - 1 &&
+    secToPlace >= getStepSeconds(legSteps[offset])
+  ) {
+    secToPlace -= getStepSeconds(legSteps[offset]);
+    offset += 1;
+  }
+
+  // Remaining distance = the unfinished part of this step + every step after it
+  const currentStep = legSteps[offset];
+  const currentStepSec = getStepSeconds(currentStep);
+  const currentStepDone =
+    currentStepSec > 0 ? Math.min(secToPlace / currentStepSec, 1) : 0;
+  const kmFromCurrentStep = legSteps
+    .slice(offset)
+    .reduce((sum, s) => sum + s.distanceKm, 0);
+
+  return {
+    stepIndex: legStartStepIndex + offset,
+    remainingKm: Math.max(
+      0,
+      kmFromCurrentStep - currentStep.distanceKm * currentStepDone,
+    ),
+    remainingSec,
+  };
+}
+
+/**
+ * Send one estimated progress update. Runs every 15 minutes of trip time.
+ */
+function sendProgressUpdate() {
+  if (!activeRouteData || isTripCompleted) return;
+
+  const progress = estimateTripProgress();
+  // Stop once the ETA has passed; the arrival pop-up takes over from there
+  if (progress.remainingSec <= 0) {
+    stopProgressUpdates();
+    return;
+  }
+
+  const step = activeRouteData.steps[progress.stepIndex];
+  sendWebexUpdate("progress", {
+    remaining_distance_km: progress.remainingKm,
+    remaining_seconds: progress.remainingSec,
+    step_number: progress.stepIndex + 1,
+    total_steps: activeRouteData.steps.length,
+    current_step: step.maneuver,
+  });
+}
+
+/**
+ * Start the 15-minute progress updates for one leg of the trip:
+ * from departure, or from the step picked after a delay.
+ */
+function startProgressUpdates(durationSec, fromStepIndex) {
+  stopProgressUpdates();
+  legStartTimestamp = Date.now();
+  legDurationSec = durationSec;
+  legStartStepIndex = fromStepIndex;
+  progressTimerId = setInterval(sendProgressUpdate, PROGRESS_INTERVAL_MS);
+}
+
+/**
+ * Stop the 15-minute progress updates.
+ */
+function stopProgressUpdates() {
+  if (progressTimerId !== null) {
+    clearInterval(progressTimerId);
+    progressTimerId = null;
+  }
+}
+
 /**
  * Pop-up when ETA countdown hits 00:00:00:
  * - Yes -> Arrival celebration + confetti + Webex arrival confirmation
@@ -340,6 +498,8 @@ function stopEtaCountdown() {
  */
 function handleEtaExpired() {
   if (!activeRouteData) return;
+  // The ETA has passed, so the estimated progress updates stop here
+  stopProgressUpdates();
 
   Swal.fire({
     icon: "question",
@@ -352,7 +512,7 @@ function handleEtaExpired() {
     cancelButtonColor: "#dc2626",
     allowOutsideClick: false,
     allowEscapeKey: false,
-  }).then((result) => {
+  }).then(async (result) => {
     if (result.isConfirmed) {
       isTripCompleted = true;
       isSelectingLocation = false;
@@ -371,6 +531,9 @@ function handleEtaExpired() {
       `;
 
       renderRouteSummary();
+
+      // Post the arrival confirmation to the Webex room
+      const sent = await sendWebexUpdate("arrival");
       fireArrivalConfetti();
 
       Swal.fire({
@@ -378,10 +541,7 @@ function handleEtaExpired() {
         title: `You Have Arrived at ${escapeHtml(activeRouteData.destination)}!`,
         html: `
           <p class="mb-2">All students and facilitators have safely reached the destination.</p>
-          <div class="webex-status-banner">
-            <i class="bi bi-check-circle-fill"></i>
-            <span>Arrival Confirmation Posted to UST Webex Room</span>
-          </div>
+          ${getWebexBannerHtml(sent, "bi-check-circle-fill", "Arrival Confirmation Posted to UST Webex Room")}
         `,
         showConfirmButton: false,
         timer: 3000,
@@ -427,7 +587,7 @@ function enableLocationSelectionMode() {
  * Handle user clicking a step row during Traffic Delay Selection Mode.
  * Recalculates remaining distance & ETA from that step onward and notifies Webex.
  */
-function handleStepSelected(stepIndex) {
+async function handleStepSelected(stepIndex) {
   if (!isSelectingLocation || !activeRouteData) return;
 
   isSelectingLocation = false;
@@ -438,7 +598,7 @@ function handleStepSelected(stepIndex) {
   const remainingSteps = activeRouteData.steps.slice(stepIndex);
   const remainingKm = remainingSteps.reduce((sum, s) => sum + s.distanceKm, 0);
   const remainingSec = remainingSteps.reduce(
-    (sum, s) => sum + (s.durationSec ?? s.durationMin * 60),
+    (sum, s) => sum + getStepSeconds(s),
     0,
   );
   const remainingMins = Math.ceil(remainingSec / 60);
@@ -455,6 +615,17 @@ function handleStepSelected(stepIndex) {
   renderRouteSummary();
   const adjustedDurationMs = remainingSec * 1000;
   startEtaCountdown(adjustedDurationMs);
+  // Restart the 15-minute updates from the step the facilitator picked
+  startProgressUpdates(remainingSec, stepIndex);
+
+  // Post the delay alert to the Webex room
+  const sent = await sendWebexUpdate("delay", {
+    remaining_distance_km: remainingKm,
+    remaining_seconds: remainingSec,
+    step_number: stepIndex + 1,
+    total_steps: activeRouteData.steps.length,
+    current_step: selectedStep.maneuver,
+  });
 
   const formattedRemainingDist = formatDistance(remainingKm, currentUnit);
   const formattedRemainingTime = formatTotalTime(remainingMins);
@@ -471,10 +642,7 @@ function handleStepSelected(stepIndex) {
     title: "ETA Adjusted & Webex Updated!",
     html: `
       <p class="mb-1 text-muted small">Delay reported. Remaining travel time has been recalculated.</p>
-      <div class="webex-status-banner">
-        <i class="bi bi-exclamation-triangle-fill"></i>
-        <span>Delay Alert Sent to UST Webex Room</span>
-      </div>
+      ${getWebexBannerHtml(sent, "bi-exclamation-triangle-fill", "Delay Alert Sent to UST Webex Room")}
       ${gridHtml}
     `,
     showConfirmButton: false,
@@ -813,6 +981,7 @@ routeForm.addEventListener("submit", (event) => {
  */
 function resetApplication() {
   stopEtaCountdown();
+  stopProgressUpdates();
   activeRouteData = null;
   isSelectingLocation = false;
   isTripCompleted = false;
@@ -893,53 +1062,70 @@ confirmRouteBtn.addEventListener("click", () => {
     cancelButtonText: "No",
     confirmButtonColor: "#15803d",
     cancelButtonColor: "#dc2626",
-  }).then((result) => {
+  }).then(async (result) => {
     if (result.isConfirmed) {
-      // Step 2a: Loading "Confirming Route..." modal (~2 seconds)
+      // Step 2a: Loading modal while the trip summary is posted to Webex
       Swal.fire({
         title: "Confirming Route...",
-        html: "Preparing turn-by-turn itinerary and dispatching to Webex Teams...",
+        html: "Posting the trip summary to the UST Webex Monitoring Room...",
         allowOutsideClick: false,
         allowEscapeKey: false,
         showConfirmButton: false,
-        timer: 2000,
-        timerProgressBar: true,
         didOpen: () => {
           Swal.showLoading();
         },
-      }).then(() => {
-        confirmRouteBtn.classList.add("d-none");
-        routeUnderwayPill.className = "route-underway-pill";
-        routeUnderwayPill.innerHTML = `<i class="bi bi-broadcast"></i> Route Underway`;
-        cancelRouteBtn.classList.remove("d-none");
-        startLocationDropdownBtn.disabled = true;
-        startLocationInput.disabled = true;
-        customDropdownBtn.disabled = true;
-        vehicleTypeDropdownBtn.disabled = true;
-        destInput.disabled = true;
-        startRouteBtn.disabled = true;
-        actionHelperText.innerHTML = `
-          <i class="bi bi-broadcast text-danger me-1"></i>
-          Route is currently underway. Automated Webex tracking is active.
-        `;
-        startEtaCountdown(totalSec * 1000);
+      });
 
-        // Step 2b: Auto-closing "Webex Update Sent!" panel
+      const sent = await sendWebexUpdate("departure", {
+        remaining_distance_km: totalKm,
+        remaining_seconds: totalSec,
+      });
+
+      // Stop here if Webex did not get the summary, so the user can try again
+      if (!sent) {
         Swal.fire({
-          icon: "success",
-          title: "Webex Update Sent!",
-          html: `
-            <p class="mb-1 text-muted small">The trip summary has been posted to the UST Webex Room.</p>
-            <div class="webex-status-banner">
-              <i class="bi ${modeIconClass}"></i>
-              <span>Mode: ${modeLabel} &bull; 15-min Auto-Updates Active</span>
-            </div>
-            ${tripGridHtml}
-          `,
-          showConfirmButton: false,
-          timer: 2200,
-          timerProgressBar: true,
+          icon: "error",
+          title: "Webex Update Failed",
+          text: "The trip summary could not be posted to the Webex room. Check your connection, then click Confirm again.",
+          confirmButtonText: "OK",
+          confirmButtonColor: "#111111",
         });
+        return;
+      }
+
+      confirmRouteBtn.classList.add("d-none");
+      routeUnderwayPill.className = "route-underway-pill";
+      routeUnderwayPill.innerHTML = `<i class="bi bi-broadcast"></i> Route Underway`;
+      cancelRouteBtn.classList.remove("d-none");
+      startLocationDropdownBtn.disabled = true;
+      startLocationInput.disabled = true;
+      customDropdownBtn.disabled = true;
+      vehicleTypeDropdownBtn.disabled = true;
+      destInput.disabled = true;
+      startRouteBtn.disabled = true;
+      actionHelperText.innerHTML = `
+        <i class="bi bi-broadcast text-danger me-1"></i>
+        Route is currently underway. Automated Webex tracking is active.
+      `;
+      startEtaCountdown(totalSec * 1000);
+      // Start the automated 15-minute progress updates
+      startProgressUpdates(totalSec, 0);
+
+      // Step 2b: Auto-closing "Webex Update Sent!" panel
+      Swal.fire({
+        icon: "success",
+        title: "Webex Update Sent!",
+        html: `
+          <p class="mb-1 text-muted small">The trip summary has been posted to the UST Webex Room.</p>
+          <div class="webex-status-banner">
+            <i class="bi ${modeIconClass}"></i>
+            <span>Mode: ${modeLabel} &bull; 15-min Auto-Updates Active</span>
+          </div>
+          ${tripGridHtml}
+        `,
+        showConfirmButton: false,
+        timer: 2200,
+        timerProgressBar: true,
       });
     } else if (result.dismiss === Swal.DismissReason.cancel) {
       Swal.fire({
