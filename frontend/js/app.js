@@ -465,10 +465,11 @@ function handleStepSelected(stepIndex) {
 
   const remainingSteps = activeRouteData.steps.slice(stepIndex);
   const remainingKm = remainingSteps.reduce((sum, s) => sum + s.distanceKm, 0);
-  const remainingMins = remainingSteps.reduce(
-    (sum, s) => sum + s.durationMin,
+  const remainingSec = remainingSteps.reduce(
+    (sum, s) => sum + (s.durationSec ?? s.durationMin * 60),
     0,
   );
+  const remainingMins = Math.ceil(remainingSec / 60);
   const selectedStep = activeRouteData.steps[stepIndex];
 
   routeUnderwayPill.className = "route-underway-pill";
@@ -480,7 +481,7 @@ function handleStepSelected(stepIndex) {
   `;
 
   renderRouteSummary();
-  const adjustedDurationMs = remainingMins * 60 * 1000;
+  const adjustedDurationMs = remainingSec * 1000;
   startEtaCountdown(adjustedDurationMs);
 
   const formattedRemainingDist = formatDistance(remainingKm, currentUnit);

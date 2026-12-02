@@ -240,6 +240,7 @@ async def get_route_directions(
                 "maneuver": narrative,
                 "distanceKm": distance_km,
                 "durationMin": duration_min,
+                "durationSec": duration_seconds,
             }
         )
 
