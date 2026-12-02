@@ -20,34 +20,6 @@ let isSelectingLocation = false;
 let currentStepIndex = 0;
 let isTripCompleted = false;
 
-// Synthetic Route Data (Fallback prototype structure)
-const UST_TO_INTRAMUROS_ROUTE = {
-  origin: "University of Santo Tomas",
-  destination: "Intramuros",
-  steps: [
-    {
-      maneuver: "Exit UST Main Gate and head southwest on España Blvd",
-      distanceKm: 1.2,
-      durationMin: 6,
-    },
-    {
-      maneuver: "Continue onto Quezon Blvd passing Quiapo",
-      distanceKm: 1.5,
-      durationMin: 8,
-    },
-    {
-      maneuver: "Cross Quezon Bridge and merge onto Padre Burgos Ave",
-      distanceKm: 1.1,
-      durationMin: 6,
-    },
-    {
-      maneuver: "Turn right onto Gen. Luna St into Intramuros",
-      distanceKm: 0.8,
-      durationMin: 5,
-    },
-  ],
-};
-
 // DOM Elements
 const routeForm = document.getElementById("routeForm");
 const startDropdownWrapper = document.getElementById("startDropdownWrapper");
