@@ -597,10 +597,24 @@ async function handleStepSelected(stepIndex) {
 
   const remainingSteps = activeRouteData.steps.slice(stepIndex);
   const remainingKm = remainingSteps.reduce((sum, s) => sum + s.distanceKm, 0);
-  const remainingSec = remainingSteps.reduce(
+  
+  
+  // Step times from MapQuest don't include traffic, so scale them by how much
+  // slower the traffic-adjusted total was (1 when there's no traffic data)
+  const normalTotalSec = activeRouteData.steps.reduce(
     (sum, s) => sum + getStepSeconds(s),
     0,
   );
+  const trafficFactor =
+    normalTotalSec > 0 && activeRouteData.totalDurationSec
+      ? activeRouteData.totalDurationSec / normalTotalSec
+      : 1;
+  const remainingSec = Math.round(
+    remainingSteps.reduce((sum, s) => sum + getStepSeconds(s), 0) *
+      trafficFactor,
+  );
+
+  
   const remainingMins = Math.ceil(remainingSec / 60);
   const selectedStep = activeRouteData.steps[stepIndex];
 
