@@ -14,6 +14,10 @@ from backend.services.mapquest import (
     get_route_directions,
 )
 
+# Import the Webex service functions and custom exception class
+from backend.services.webex import WebexError, build_trip_message, send_webex_message
+
+
 # Initialize the main FastAPI application instance
 app = FastAPI(title="TigerConnect API")
 
@@ -33,6 +37,26 @@ class RouteRequest(BaseModel):
         default="car",
         description="Transportation mode: 'car' (driving) or 'walk' (pedestrian)",
     )
+
+
+class NotifyRequest(BaseModel):
+    """Pydantic schema validating trip updates sent to the Webex room."""
+
+    # Which message to send
+    event: Literal["departure", "progress", "delay", "arrival"]
+    # Trip start and end labels shown in the message
+    origin: str = Field(..., min_length=1)
+    destination: str = Field(..., min_length=1)
+    # Transportation mode and the unit picked on the page
+    vehicle_type: Literal["car", "walk"] = "car"
+    unit: Literal["km", "mi"] = "km"
+    # Distance and time left from the group's current or estimated step
+    remaining_distance_km: float = Field(default=0.0, ge=0)
+    remaining_seconds: int = Field(default=0, ge=0)
+    # Current step details for progress and delay messages
+    step_number: Optional[int] = Field(default=None, ge=1)
+    total_steps: Optional[int] = Field(default=None, ge=1)
+    current_step: Optional[str] = None
 
 
 @app.get("/api/health")
@@ -87,6 +111,20 @@ async def calculate_route(request_payload: RouteRequest) -> dict:
     except MapQuestError as exc:
         # Forward MapQuest-specific errors with their mapped HTTP status code
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+
+@app.post("/api/notify")
+async def notify_webex(update: NotifyRequest) -> dict[str, str]:
+    """Post a departure, progress, delay or arrival message to the Webex room."""
+    # Build the message text from the trip details
+    message = build_trip_message(**update.model_dump())
+    try:
+        # Send it to the room as the TigerConnect bot
+        await send_webex_message(message)
+    except WebexError as exc:
+        # Forward Webex errors so the page can show what went wrong
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    return {"status": "sent"}
 
 
 # Serve the frontend (index.html, css, js). Keep this below the API routes.
