@@ -831,17 +831,16 @@ h1, h2, h3, h4, .brand-font {
   }
 
   .maneuver-wrap {
-    display: flex;
-    flex-wrap: nowrap;
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
     align-items: flex-start;
     gap: 0.35rem;
     text-align: left;
   }
 
-  .maneuver-wrap > span:first-of-type {
-    flex: 1;
+  .maneuver-wrap > .maneuver-text {
     min-width: 0;
-    word-break: break-word;
+    overflow-wrap: anywhere;
   }
 
   .maneuver-icon-badge {
@@ -862,6 +861,18 @@ h1, h2, h3, h4, .brand-font {
     padding: 0.15rem 0.4rem;
     margin-left: 0;
     margin-top: 0.25rem;
+    grid-column: 1 / -1;
+    justify-self: start;
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .maneuver-wrap > .badge {
+    grid-column: 1 / -1;
+    justify-self: start;
+    margin-left: 0 !important;
+    max-width: 100%;
+    white-space: normal;
   }
 
   .action-buttons-wrap,
