@@ -1,0 +1,11 @@
+--- a/Jenkinsfile
++++ b/Jenkinsfile
+@@ -26,2 +26,8 @@
+         }
++        stage('JavaScript Test') {
++            steps {
++                sh 'node --version'
++                sh 'node --test tests/frontend_timer.test.cjs'
++            }
++        }
+     }
