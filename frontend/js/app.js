@@ -18,6 +18,7 @@ let countdownAnimationId = null;
 let countdownEndTimestamp = null;
 let isSelectingLocation = false;
 let currentStepIndex = 0;
+let hasManualCheckpoint = false;
 let isTripCompleted = false;
 let progressTimerId = null;
 let legStartTimestamp = null; // when the current leg began (departure or last delay report)
@@ -527,13 +528,16 @@ function handleEtaExpired() {
 
       actionHelperText.innerHTML = `
         <i class="bi bi-check-circle-fill text-success me-1"></i>
-        Arrival confirmed! Final status update sent to the UST Webex Monitoring Room.
+        Arrival confirmed. Sending the final status update to Webex...
       `;
 
       renderRouteSummary();
 
       // Post the arrival confirmation to the Webex room
       const sent = await sendWebexUpdate("arrival");
+      actionHelperText.textContent = sent
+        ? "Arrival confirmed! Final status update sent to the UST Webex Monitoring Room."
+        : "Arrival confirmed. Webex update failed. Please post this update in the room manually.";
       fireArrivalConfetti();
 
       Swal.fire({
@@ -592,6 +596,7 @@ async function handleStepSelected(stepIndex) {
 
   isSelectingLocation = false;
   currentStepIndex = stepIndex;
+  hasManualCheckpoint = true;
   selectionPromptBanner.classList.add("d-none");
   routeTableContainer.classList.remove("selection-active");
 
@@ -771,7 +776,12 @@ function renderRouteSummary() {
   overviewVehicleType.innerHTML = getVehicleDisplayHtml(
     activeRouteData.vehicleType,
   );
-  overviewDistance.textContent = formatDistance(remainingKm, currentUnit);
+  // Before a manual checkpoint, use the same provider total as confirmation.
+  // After recalibration, the remaining distance is derived from remaining steps.
+  const displayedKm = !hasManualCheckpoint
+    ? (activeRouteData.totalDistanceKm ?? remainingKm)
+    : remainingKm;
+  overviewDistance.textContent = formatDistance(displayedKm, currentUnit);
 
   // Display the real MapQuest ETA (HH:MM:SS) before the live countdown starts
   if (
@@ -827,7 +837,7 @@ function renderRouteSummary() {
       <td class="fw-medium text-dark">
         <div class="maneuver-wrap">
           ${iconHtml}
-          <span>${escapeHtml(step.maneuver)}</span>
+          <span class="maneuver-text">${escapeHtml(step.maneuver)}</span>
           ${currentBadgeHtml}
           ${selectHintHtml}
         </div>
@@ -958,6 +968,7 @@ async function handleStartRoute() {
     isSelectingLocation = false;
     isTripCompleted = false;
     currentStepIndex = 0;
+    hasManualCheckpoint = false;
 
     activeRouteData = {
       ...routeData,
@@ -1000,6 +1011,7 @@ function resetApplication() {
   isSelectingLocation = false;
   isTripCompleted = false;
   currentStepIndex = 0;
+  hasManualCheckpoint = false;
 
   startLocationInput.value = "";
   delete startLocationInput.dataset.coords;

@@ -10,7 +10,7 @@ from backend.config import settings
 
 # Define the official MapQuest Directions API v2 route endpoint
 MAPQUEST_ROUTE_URL = "https://www.mapquestapi.com/directions/v2/route"
-# Define the MapQuest Search Ahead API v3 endpoint for live autocomplete suggestions
+# Photon (OpenStreetMap) supplies live autocomplete suggestions.
 PHOTON_SEARCH_URL = "https://photon.komoot.io/api/"
 # Define UST España coordinates to bias Photon results toward Metro Manila / Philippines
 UST_BIAS_LAT = 14.6099
@@ -92,11 +92,25 @@ async def get_location_suggestions(query: str, limit: int = 6) -> list[dict[str,
             response.raise_for_status()
             raw_data = response.json()
 
-        # Iterate over each GeoJSON feature returned by Photon
+        if not isinstance(raw_data, dict) or not isinstance(raw_data.get("features", []), list):
+            return []
+        # Ignore malformed features without discarding other valid suggestions.
         for feature in raw_data.get("features", []):
+            if not isinstance(feature, dict):
+                continue
             # Extract feature properties and [longitude, latitude] geometry
             properties = feature.get("properties", {})
-            coords_list = feature.get("geometry", {}).get("coordinates", [])
+            geometry = feature.get("geometry", {})
+            if not isinstance(properties, dict) or not isinstance(geometry, dict):
+                continue
+            coords_list = geometry.get("coordinates", [])
+            if not isinstance(coords_list, list) or len(coords_list) < 2:
+                continue
+            if any(isinstance(n, bool) or not isinstance(n, (int, float)) or not math.isfinite(n)
+                   for n in coords_list[:2]):
+                continue
+            if not (-180 <= coords_list[0] <= 180 and -90 <= coords_list[1] <= 90):
+                continue
 
             # Format the human-readable display label
             display_label = _format_photon_label(properties)
@@ -115,7 +129,7 @@ async def get_location_suggestions(query: str, limit: int = 6) -> list[dict[str,
                 }
             )
             seen_labels.add(display_label.lower())
-    except httpx.HTTPError:
+    except (httpx.HTTPError, ValueError):
         # Return an empty list gracefully if Photon times out or is unreachable
         return []
 
@@ -202,26 +216,60 @@ async def get_route_directions(
             "Unable to reach MapQuest servers. Check your internet connection.",
             status_code=503,
         ) from exc
+    except ValueError as exc:
+        raise MapQuestError("MapQuest returned an invalid route response. Please try again.", 502) from exc
+
+    try:
+        return _parse_route_response(raw_data, display_origin, display_destination, vehicle_type)
+    except (ValueError, TypeError, AttributeError, KeyError, IndexError, OverflowError) as exc:
+        # Never expose the upstream body, request URL, or credentials in errors.
+        raise MapQuestError("MapQuest returned an invalid route response. Please try again.", 502) from exc
+
+
+def _nonnegative_number(value: Any) -> float:
+    """Reject invalid distances/times before they reach JSON or browser timers."""
+    if isinstance(value, bool):
+        raise ValueError("Boolean is not a route measurement")
+    number = float(value)
+    if not math.isfinite(number) or number < 0:
+        raise ValueError("Invalid route measurement")
+    return number
+
+
+def _parse_route_response(raw_data: Any, display_origin: str,
+                          display_destination: str, vehicle_type: str) -> dict[str, Any]:
+    """Normalize provider data; the caller maps malformed payloads to a safe 502."""
+    is_walking = vehicle_type == "walk"
+    if not isinstance(raw_data, dict) or not isinstance(raw_data.get("info"), dict):
+        raise ValueError("Missing status metadata")
 
     # Extract the MapQuest internal status metadata block
     info_block = raw_data.get("info", {})
     # Check MapQuest's internal status code (0 indicates a successful route calculation)
-    mq_status_code = info_block.get("statuscode", -1)
+    mq_status_code = info_block["statuscode"]
+    if isinstance(mq_status_code, bool) or not isinstance(mq_status_code, int):
+        raise ValueError("Invalid provider status")
 
     if mq_status_code != 0:
         messages = info_block.get("messages", [])
+        if not isinstance(messages, list) or any(not isinstance(m, str) for m in messages):
+            raise ValueError("Invalid provider messages")
         error_detail = "; ".join(messages) if messages else "Unable to calculate route for the given locations."
         raise MapQuestError(error_detail, status_code=400)
 
     # Extract the main route object and legs from the MapQuest response
     route_data = raw_data.get("route", {})
     legs = route_data.get("legs", [])
+    if not isinstance(legs, list):
+        raise ValueError("Invalid route legs")
 
     if not legs:
         raise MapQuestError("No route found between these locations.", status_code=404)
 
     # Extract all turn-by-turn maneuvers from the first route leg
     raw_maneuvers = legs[0].get("maneuvers", [])
+    if not isinstance(raw_maneuvers, list):
+        raise ValueError("Invalid maneuvers")
     formatted_steps: list[dict[str, Any]] = []
 
     for maneuver in raw_maneuvers:
@@ -230,9 +278,9 @@ async def get_route_directions(
             continue
 
         # Read maneuver distance in kilometers and round to 2 decimal places
-        distance_km = round(float(maneuver.get("distance", 0.0)), 2)
+        distance_km = round(_nonnegative_number(maneuver.get("distance", 0.0)), 2)
         # Read maneuver duration in seconds and convert to whole minutes
-        duration_seconds = int(maneuver.get("time", 0))
+        duration_seconds = int(_nonnegative_number(maneuver.get("time", 0)))
         duration_min = max(1, math.ceil(duration_seconds / 60)) if duration_seconds > 0 else 0
 
         formatted_steps.append(
@@ -245,9 +293,11 @@ async def get_route_directions(
         )
 
     # Calculate total route distance in kilometers rounded to 2 decimal places
-    total_distance_km = round(float(route_data.get("distance", 0.0)), 2)
+    if not formatted_steps:
+        raise MapQuestError("No route instructions found between these locations.", 404)
+    total_distance_km = round(_nonnegative_number(route_data.get("distance", 0.0)), 2)
     # Prefer traffic-adjusted realTime 
-    raw_time_sec = int(route_data.get("time", 0))
+    raw_time_sec = int(_nonnegative_number(route_data.get("time", 0)))
     raw_real_time_sec = int(route_data.get("realTime", -1))
     effective_seconds = (
         raw_real_time_sec
